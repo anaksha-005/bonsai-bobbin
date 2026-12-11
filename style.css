@@ -163,7 +163,8 @@ body {
 }
 
 .hud-pause-button,
-.bobbin-activate-button {
+.bobbin-activate-button,
+.hud-sound-button {
   min-height: 31px;
   padding: 0 12px;
   border: 1px solid rgba(221, 225, 195, 0.34);
@@ -177,7 +178,8 @@ body {
 }
 
 .hud-pause-button:hover,
-.bobbin-activate-button:not(:disabled):hover {
+.bobbin-activate-button:not(:disabled):hover,
+.hud-sound-button:hover {
   transform: translateY(-1px);
   border-color: rgba(221, 225, 195, 0.75);
   background: rgba(234, 235, 205, 0.15);
@@ -185,9 +187,15 @@ body {
 
 .hud-pause-button:focus-visible,
 .bobbin-activate-button:focus-visible,
+.hud-sound-button:focus-visible,
 .bobbin-supply:focus-visible {
   outline: 3px solid #d5cf99;
   outline-offset: 2px;
+}
+
+.hud-sound-button[data-enabled="false"] {
+  color: rgba(230, 229, 207, 0.62);
+  border-color: rgba(221, 225, 195, 0.2);
 }
 
 .bobbin-supplies {
@@ -995,7 +1003,8 @@ body {
   }
 
   .hud-pause-button,
-  .bobbin-activate-button {
+  .bobbin-activate-button,
+  .hud-sound-button {
     min-height: 19px;
     padding-right: 5px;
     padding-left: 5px;

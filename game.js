@@ -851,6 +851,7 @@
       }
 
       const scale = movementLength / requestedLength;
+      context.systems.effects.playThreadMovement();
       let remaining = { x: movement.x * scale, y: movement.y * scale };
       let position = { ...thread.tip };
       let travelledLength = 0;
@@ -891,11 +892,14 @@
             }
             this.connectionChanged = true;
             const progress = targetSystem.getProgress();
+            context.systems.effects.playSeamTarget();
+            context.systems.effects.spawnSeamBurst(targetHit.target.position);
             this.setFeedback(
               `${targetHit.target.label} reached after a bumper rebound · ${progress.completed}/${progress.total} nodes.`,
               "success"
             );
           } else {
+            context.systems.effects.playBlocked();
             this.setFeedback(
               "Direct route blocked. Rebound off an angled rail before the seam.",
               "warning"
@@ -916,6 +920,7 @@
           travelledLength += hitDistance;
           this._recordPoint(thread, position, true);
           knotSystem.recordImpact(knotHit.hazard, bobbin.id, position);
+          context.systems.effects.playBlocked();
           this.setFeedback(
             `${knotHit.hazard.label} blocks this path. Reroute or switch bobbins.`,
             "warning"
@@ -937,6 +942,8 @@
           thread.reboundCount += 1;
           thread.reboundBumperIds.push(bumperHit.bumper.id);
           bumperSystem.recordImpact(bumperHit.bumper, position);
+          context.systems.effects.playRebound();
+          context.systems.effects.spawnReboundBurst(position, bobbin.threadColor);
           this.setFeedback("Rebound! Thread reflected from an angled rail.", "success");
 
           const residualScale = 1 - bumperHit.time;
@@ -976,6 +983,7 @@
       } else if (bobbin.remainingThread <= GEOMETRY_EPSILON) {
         bobbin.isActive = false;
         thread.isActive = false;
+        context.systems.effects.playDepleted();
         this.setFeedback(
           `${bobbin.label} spool empty. Select another bobbin to continue.`,
           "warning"
@@ -984,6 +992,7 @@
         previousRemaining > bobbin.threadCapacity * LOW_THREAD_RATIO &&
         bobbin.remainingThread <= bobbin.threadCapacity * LOW_THREAD_RATIO
       ) {
+        context.systems.effects.playLowThread();
         this.setFeedback(
           `${bobbin.label} is low on thread. Switch bobbins or shorten the route.`,
           "warning",
@@ -1562,12 +1571,14 @@
           const warningSeconds = Math.ceil(
             (hazard.activeAt - hazard.growthLength) / hazard.growthRate
           );
+          context.systems.effects.playHazardWarning();
           context.systems.threadPhysics.setFeedback(
             `${hazard.label}: danger in about ${warningSeconds}s. Reroute or switch bobbins.`,
             "warning",
             4
           );
         } else if (hazard.growthState !== previousState && hazard.growthState === "active") {
+          context.systems.effects.playHazardDanger();
           context.systems.threadPhysics.setFeedback(
             `${hazard.label} is active. Its danger zone blocks thread; reroute or switch.`,
             "warning",
@@ -1682,24 +1693,28 @@
       ctx.stroke();
 
       if (isWarning || isDangerous) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * (isDangerous ? 7 : 4));
         const zoneRadius = isDangerous
           ? hazard.radius + THREAD_COLLISION_RADIUS
           : hazard.radius + 20;
         ctx.fillStyle = isDangerous
-          ? "rgba(220, 99, 73, 0.15)"
-          : "rgba(236, 195, 91, 0.1)";
+          ? `rgba(220, 99, 73, ${0.12 + pulse * 0.05})`
+          : `rgba(236, 195, 91, ${0.08 + pulse * 0.03})`;
         ctx.beginPath();
         ctx.arc(tip.x, tip.y, zoneRadius, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = isDangerous
           ? "rgba(244, 132, 105, 0.9)"
           : "rgba(250, 220, 132, 0.88)";
-        ctx.lineWidth = isDangerous ? 2 : 1.5;
+        ctx.shadowColor = statusColor;
+        ctx.shadowBlur = isDangerous ? 4 + pulse * 3 : 0;
+        ctx.lineWidth = isDangerous ? 1.8 + pulse * 0.5 : 1.3 + pulse * 0.3;
         ctx.setLineDash(isDangerous ? [] : [5, 5]);
         ctx.beginPath();
         ctx.arc(tip.x, tip.y, zoneRadius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.shadowBlur = 0;
       }
 
       if (hazard.flashTime > 0) {
@@ -1810,10 +1825,354 @@
     constructor() {
       super("AudioVisualEffectsSystem");
       this.particles = [];
+      this.soundEnabled = true;
+      this.audioContext = null;
+      this.masterGain = null;
+      this.musicBuffer = null;
+      this.musicSource = null;
+      this.musicGain = null;
+      this.isGameplayActive = false;
+      this.lastMovementSoundAt = -Infinity;
+      this.lastReboundSoundAt = -Infinity;
+      this.onAudioError = null;
+      this.audioErrorReported = false;
     }
 
     reset() {
       this.particles = [];
+      this._stopMusic();
+    }
+
+    unlockAudio() {
+      if (!this.soundEnabled || !this._ensureAudio()) {
+        return;
+      }
+      this._resumeAudioContext();
+    }
+
+    setSoundEnabled(enabled) {
+      this.soundEnabled = Boolean(enabled);
+      if (!this.soundEnabled) {
+        this._stopMusic();
+        this._setMasterGain(false);
+        return true;
+      }
+      if (!this._ensureAudio()) {
+        return false;
+      }
+      this._setMasterGain(true);
+      this._resumeAudioContext();
+      return true;
+    }
+
+    setGameplayActive(active) {
+      this.isGameplayActive = Boolean(active);
+      if (!this.isGameplayActive) {
+        this._stopMusic();
+        return;
+      }
+      if (this.soundEnabled && this.audioContext) {
+        this._resumeAudioContext();
+      }
+    }
+
+    _ensureAudio() {
+      if (this.audioContext) {
+        return true;
+      }
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) {
+        this.soundEnabled = false;
+        this._reportAudioError("Audio is not supported in this browser.");
+        return false;
+      }
+
+      this.audioContext = new AudioContextConstructor();
+      this.masterGain = this.audioContext.createGain();
+      this.masterGain.gain.value = this.soundEnabled ? 0.58 : 0.0001;
+      this.masterGain.connect(this.audioContext.destination);
+      return true;
+    }
+
+    _resumeAudioContext() {
+      if (!this.audioContext || this.audioContext.state === "closed") {
+        return;
+      }
+      if (this.audioContext.state === "running") {
+        this._startMusicIfNeeded();
+        return;
+      }
+
+      this.audioContext.resume()
+        .then(() => this._startMusicIfNeeded())
+        .catch((error) => {
+          this.soundEnabled = false;
+          this._setMasterGain(false);
+          this._stopMusic();
+          this._reportAudioError("Browser audio could not be started.", error);
+        });
+    }
+
+    _reportAudioError(message, error) {
+      if (error) {
+        console.error("Bonsai Bobbin audio error:", error);
+      } else {
+        console.warn(message);
+      }
+      if (!this.audioErrorReported && this.onAudioError) {
+        this.audioErrorReported = true;
+        this.onAudioError(message);
+      }
+    }
+
+    _setMasterGain(enabled) {
+      if (!this.masterGain || !this.audioContext || this.audioContext.state === "closed") {
+        return;
+      }
+      const now = this.audioContext.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(enabled ? 0.58 : 0.0001, now, 0.025);
+    }
+
+    _createMusicBuffer() {
+      const context = this.audioContext;
+      const duration = 12;
+      const sampleCount = Math.floor(context.sampleRate * duration);
+      const buffer = context.createBuffer(1, sampleCount, context.sampleRate);
+      const samples = buffer.getChannelData(0);
+      const notes = [293.66, 369.99, 440, 369.99, 587.33, 440, 369.99, 329.63];
+      const noteDuration = duration / notes.length;
+
+      for (let index = 0; index < samples.length; index += 1) {
+        const time = index / context.sampleRate;
+        const noteIndex = Math.floor(time / noteDuration);
+        const localTime = time - noteIndex * noteDuration;
+        const note = notes[noteIndex];
+        const attack = Math.min(1, localTime / 0.04);
+        const release = Math.min(1, (noteDuration - localTime) / 0.25);
+        const envelope = attack * release * Math.exp(-localTime * 1.15);
+        const pluck = Math.sin(2 * Math.PI * note * localTime) +
+          0.16 * Math.sin(4 * Math.PI * note * localTime);
+        const softBed = Math.sin(2 * Math.PI * note * 0.5 * time) * 0.09;
+        samples[index] = pluck * envelope * 0.12 + softBed * envelope * 0.18;
+      }
+      return buffer;
+    }
+
+    _startMusicIfNeeded() {
+      if (
+        !this.soundEnabled ||
+        !this.isGameplayActive ||
+        !this.audioContext ||
+        this.audioContext.state !== "running" ||
+        this.musicSource
+      ) {
+        return;
+      }
+      if (!this.musicBuffer) {
+        this.musicBuffer = this._createMusicBuffer();
+      }
+
+      const source = this.audioContext.createBufferSource();
+      const gain = this.audioContext.createGain();
+      source.buffer = this.musicBuffer;
+      source.loop = true;
+      gain.gain.setValueAtTime(0.0001, this.audioContext.currentTime);
+      gain.gain.setTargetAtTime(0.42, this.audioContext.currentTime, 0.8);
+      source.connect(gain);
+      gain.connect(this.masterGain);
+      source.onended = () => {
+        source.disconnect();
+        gain.disconnect();
+      };
+      source.start();
+      this.musicSource = source;
+      this.musicGain = gain;
+    }
+
+    _stopMusic() {
+      if (!this.musicSource || !this.audioContext || this.audioContext.state === "closed") {
+        this.musicSource = null;
+        this.musicGain = null;
+        return;
+      }
+      const source = this.musicSource;
+      const gain = this.musicGain;
+      const now = this.audioContext.currentTime;
+      if (gain) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(0.0001, now, 0.035);
+      }
+      this.musicSource = null;
+      this.musicGain = null;
+      source.stop(now + 0.18);
+    }
+
+    _playTone(startFrequency, endFrequency, duration, volume, type = "sine", delay = 0) {
+      if (
+        !this.soundEnabled ||
+        !this.audioContext ||
+        !this.masterGain ||
+        this.audioContext.state !== "running"
+      ) {
+        return;
+      }
+      const context = this.audioContext;
+      const startAt = context.currentTime + delay;
+      const endAt = startAt + duration;
+      const oscillator = context.createOscillator();
+      const envelope = context.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(startFrequency, startAt);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), endAt);
+      envelope.gain.setValueAtTime(0.0001, startAt);
+      envelope.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), startAt + 0.018);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, endAt);
+      oscillator.connect(envelope);
+      envelope.connect(this.masterGain);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        envelope.disconnect();
+      };
+      oscillator.start(startAt);
+      oscillator.stop(endAt + 0.025);
+    }
+
+    playBobbinSelect() {
+      this._playTone(590, 760, 0.12, 0.07, "sine");
+    }
+
+    playWind() {
+      this._playTone(330, 520, 0.2, 0.09, "triangle");
+    }
+
+    playThreadMovement() {
+      if (!this.audioContext || this.audioContext.state !== "running") {
+        return;
+      }
+      const now = this.audioContext.currentTime;
+      if (now - this.lastMovementSoundAt < 0.24) {
+        return;
+      }
+      this.lastMovementSoundAt = now;
+      this._playTone(720, 640, 0.055, 0.018, "sine");
+    }
+
+    playRebound() {
+      if (!this.audioContext || this.audioContext.state !== "running") {
+        return;
+      }
+      const now = this.audioContext.currentTime;
+      if (now - this.lastReboundSoundAt < 0.09) {
+        return;
+      }
+      this.lastReboundSoundAt = now;
+      this._playTone(440, 660, 0.2, 0.14, "triangle");
+      this._playTone(660, 880, 0.18, 0.07, "sine", 0.055);
+    }
+
+    playLowThread() {
+      this._playTone(340, 250, 0.24, 0.1, "sine");
+    }
+
+    playDepleted() {
+      this._playTone(240, 150, 0.36, 0.13, "triangle");
+    }
+
+    playBlocked() {
+      this._playTone(230, 160, 0.2, 0.1, "sine");
+    }
+
+    playHazardWarning() {
+      this._playTone(480, 390, 0.28, 0.08, "sine");
+    }
+
+    playHazardDanger() {
+      this._playTone(380, 260, 0.32, 0.1, "triangle");
+    }
+
+    playSeamTarget() {
+      this._playTone(560, 760, 0.28, 0.12, "sine");
+    }
+
+    playLevelComplete() {
+      this._playTone(523.25, 523.25, 0.48, 0.13, "triangle");
+      this._playTone(659.25, 659.25, 0.48, 0.11, "triangle", 0.12);
+      this._playTone(783.99, 783.99, 0.58, 0.12, "sine", 0.24);
+    }
+
+    playGameOver() {
+      this._playTone(392, 330, 0.35, 0.1, "sine");
+      this._playTone(330, 220, 0.48, 0.1, "triangle", 0.16);
+    }
+
+    spawnReboundBurst(position, threadColor) {
+      this._spawnBurst(position, [threadColor, "#ffe2a0"], 6, 0.36, 34, 1.6);
+    }
+
+    spawnSeamBurst(position) {
+      this._spawnBurst(position, ["#a9d894", "#f0d892", "#f8f0ce"], 10, 0.58, 44, 2.1);
+    }
+
+    _spawnBurst(position, colors, count, life, speed, size) {
+      for (let index = 0; index < count; index += 1) {
+        const angle = (Math.PI * 2 * index) / count;
+        const velocity = speed * (0.72 + (index % 3) * 0.14);
+        this.particles.push({
+          x: position.x,
+          y: position.y,
+          vx: Math.cos(angle) * velocity,
+          vy: Math.sin(angle) * velocity,
+          life,
+          maxLife: life,
+          size,
+          color: colors[index % colors.length]
+        });
+      }
+    }
+
+    update(dt, context) {
+      if (!context.state.is(GameState.PLAYING)) {
+        return;
+      }
+      for (let index = this.particles.length - 1; index >= 0; index -= 1) {
+        const particle = this.particles[index];
+        particle.life -= dt;
+        if (particle.life <= 0) {
+          this.particles.splice(index, 1);
+          continue;
+        }
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+        particle.vx *= Math.max(0, 1 - dt * 2.8);
+        particle.vy = particle.vy * Math.max(0, 1 - dt * 2.8) + 10 * dt;
+      }
+    }
+
+    render(ctx, context) {
+      if (!context.state.is(GameState.PLAYING) || this.particles.length === 0) {
+        return;
+      }
+      ctx.save();
+      this.particles.forEach((particle) => {
+        ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+        ctx.fillStyle = particle.color;
+        ctx.shadowColor = particle.color;
+        ctx.shadowBlur = 5;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    dispose() {
+      this._stopMusic();
+      if (this.audioContext && this.audioContext.state !== "closed") {
+        this.audioContext.close().catch((error) => {
+          console.warn("Unable to close Bonsai Bobbin audio context:", error);
+        });
+      }
     }
   }
 
@@ -1850,6 +2209,7 @@
         threadControlNote: document.getElementById("thread-control-note"),
         gameFeedback: document.getElementById("game-feedback"),
         scoreValue: document.getElementById("score-value"),
+        soundToggle: document.getElementById("sound-toggle"),
         bobbinCount: document.getElementById("bobbin-count"),
         bobbinResourceList: document.getElementById("bobbin-resource-list"),
         hazardStatus: document.getElementById("hazard-status"),
@@ -1880,6 +2240,7 @@
         !this.menu.threadControlNote ||
         !this.menu.gameFeedback ||
         !this.menu.scoreValue ||
+        !this.menu.soundToggle ||
         !this.menu.bobbinCount ||
         !this.menu.bobbinResourceList ||
         !this.menu.hazardStatus ||
@@ -1913,6 +2274,10 @@
         scoreHud: new ScoreHudSystem(),
         effects: new AudioVisualEffectsSystem()
       };
+      this.systems.effects.onAudioError = (message) => {
+        this.systems.threadPhysics.setFeedback(message, "warning");
+        this._updateBobbinHud();
+      };
 
       this.rafId = null;
       this.lastTimestamp = 0;
@@ -1940,6 +2305,7 @@
       window.removeEventListener("resize", this._onResize);
       this.input.detach();
       this._unbindMenuControls();
+      this.systems.effects.dispose();
     }
 
     _bindMenuControls() {
@@ -1965,6 +2331,13 @@
       if (!button || (!this.menu.screen.contains(button) && !this.menu.playHud.contains(button))) {
         return;
       }
+      if (button.dataset.action === "toggle-sound") {
+        const enabled = !this.systems.effects.soundEnabled;
+        this.systems.effects.setSoundEnabled(enabled);
+        this._updateBobbinHud();
+        return;
+      }
+      this.systems.effects.unlockAudio();
       if (button.dataset.bobbinId) {
         const bobbin = this.systems.bobbinArrays.bobbins.find(
           (entry) => entry.id === button.dataset.bobbinId
@@ -1995,6 +2368,7 @@
           if (bobbin) {
             if (bobbin.isActive) {
               this.systems.threadPhysics.activateBobbin(bobbin);
+              this.systems.effects.playWind();
               this.systems.threadPhysics.setFeedback(
                 `${bobbin.label} activated. Guide its thread to an angled rail.`,
                 "info"
@@ -2051,6 +2425,7 @@
     }
 
     _transitionTo(nextState) {
+      this.systems.effects.setGameplayActive(nextState === GameState.PLAYING);
       this.state.setState(nextState);
     }
 
@@ -2100,6 +2475,7 @@
     _updateBobbinHud() {
       this._updatePatternHud();
       this.menu.scoreValue.textContent = String(this.systems.scoreHud.score);
+      this._updateSoundControl();
       this.menu.gameFeedback.textContent = this.systems.threadPhysics.feedbackMessage;
       this.menu.gameFeedback.dataset.tone = this.systems.threadPhysics.feedbackTone;
       const selected = this.systems.bobbinArrays.getSelectedBobbin();
@@ -2146,6 +2522,14 @@
           ? "DEACTIVATE BOBBIN"
           : (selected.remainingThread <= 0 ? "SPOOL EMPTY" : "ACTIVATE BOBBIN"));
       activateButton.setAttribute("aria-pressed", String(selected.isActive));
+    }
+
+    _updateSoundControl() {
+      const enabled = this.systems.effects.soundEnabled;
+      this.menu.soundToggle.textContent = enabled ? "SOUND ON" : "SOUND OFF";
+      this.menu.soundToggle.dataset.enabled = String(enabled);
+      this.menu.soundToggle.setAttribute("aria-pressed", String(enabled));
+      this.menu.soundToggle.setAttribute("aria-label", `Sound ${enabled ? "on" : "off"}`);
     }
 
     _updateBobbinResourceList() {
@@ -2286,6 +2670,7 @@
         return;
       }
       this.systems.bobbinArrays.selectedBobbinId = bobbin.id;
+      this.systems.effects.playBobbinSelect();
       const thread = this.systems.threadPhysics.threads.get(bobbin.id);
       const feedback = thread && thread.isConnected
         ? `${bobbin.label} already has a routed seam. Select another bobbin to continue.`
@@ -2431,12 +2816,14 @@
           this._updateBobbinHud();
         }
         if (this.systems.seamObjectives.isComplete) {
+          this.systems.effects.playLevelComplete();
           this._transitionTo(GameState.LEVEL_COMPLETE);
         } else {
           const bobbins = this.systems.bobbinArrays.bobbins;
           const allThreadSpent = bobbins.length > 0 &&
             bobbins.every((bobbin) => bobbin.remainingThread <= GEOMETRY_EPSILON);
           if (allThreadSpent) {
+            this.systems.effects.playGameOver();
             this.systems.threadPhysics.setFeedback(
               "All thread supplies are empty. The pattern is unfinished.",
               "warning"
