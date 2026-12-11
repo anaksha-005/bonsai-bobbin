@@ -22,79 +22,129 @@
 
     <section id="menu-screen" class="menu-screen" aria-label="Bonsai Bobbin menu">
       <div class="menu-panel">
-        <section id="home-view" class="menu-home" aria-labelledby="game-title">
-          <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> G1242 &nbsp;·&nbsp; A MINIATURE PUZZLE GARDEN</p>
-          <h1 id="game-title">BONSAI<br /><span>BOBBIN</span></h1>
-          <p class="menu-subtitle">A Garden of Threads and Balance</p>
-          <p class="menu-intro">
-            Find a thoughtful path through a tiny world of branches, stone, and thread.
-            Every garden is a new pattern to discover.
-          </p>
-          <div class="menu-actions">
-            <button id="start-game" class="menu-button menu-button-primary" type="button">
-              <span>START GAME</span><span class="button-arrow" aria-hidden="true">→</span>
-            </button>
-            <button id="open-instructions" class="menu-button menu-button-secondary" type="button">
-              <span class="button-leaf" aria-hidden="true">✳</span> INSTRUCTIONS
-            </button>
-          </div>
-        </section>
-
-        <aside class="menu-sidebar" aria-label="Controls and garden previews">
-          <section class="menu-info-section" aria-labelledby="controls-title">
-            <h2 id="controls-title" class="menu-section-title">CONTROLS</h2>
-            <ul class="controls-list">
-              <li><span class="control-key">TAB / SHIFT + TAB</span><span>Move between menu options</span></li>
-              <li><span class="control-key">ENTER / SPACE</span><span>Choose a focused option</span></li>
-              <li><span class="control-key">MOUSE</span><span>Hover and click to select</span></li>
-            </ul>
-            <p class="controls-note">Garden controls will arrive with the playable levels.</p>
-          </section>
-
-          <section class="menu-info-section garden-preview" aria-labelledby="gardens-title">
-            <h2 id="gardens-title" class="menu-section-title">TWO GARDENS AWAIT</h2>
-            <div class="garden-tags">
-              <span><i aria-hidden="true">01</i> THE FIRST STITCH</span>
-              <span><i aria-hidden="true">02</i> THE WINDING PATH</span>
+        <div id="main-menu-view" class="main-menu-view">
+          <section id="home-view" class="menu-home" aria-labelledby="game-title">
+            <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> G1242 &nbsp;·&nbsp; A MINIATURE PUZZLE GARDEN</p>
+            <h1 id="game-title">BONSAI<br /><span>BOBBIN</span></h1>
+            <p class="menu-subtitle">A Garden of Threads and Balance</p>
+            <p class="menu-intro">
+              Find a thoughtful path through a tiny world of branches, stone, and thread.
+              Every garden is a new pattern to discover.
+            </p>
+            <div class="menu-actions">
+              <button id="start-game" class="menu-button menu-button-primary" type="button" data-action="show-levels">
+                <span>START GAME</span><span class="button-arrow" aria-hidden="true">→</span>
+              </button>
+              <button id="open-instructions" class="menu-button menu-button-secondary" type="button" data-action="show-instructions">
+                <span class="button-leaf" aria-hidden="true">✳</span> INSTRUCTIONS
+              </button>
             </div>
           </section>
-          <p class="menu-edition">A QUIET PLACE TO GROW <span>•</span> ENVIRONMENT STUDY 01</p>
-        </aside>
+
+          <aside class="menu-sidebar" aria-label="Controls and garden previews">
+            <section class="menu-info-section" aria-labelledby="controls-title">
+              <h2 id="controls-title" class="menu-section-title">CONTROLS</h2>
+              <ul class="controls-list">
+                <li><span class="control-key">TAB / SHIFT + TAB</span><span>Move between menu options</span></li>
+                <li><span class="control-key">ENTER / SPACE</span><span>Choose a focused option</span></li>
+                <li><span class="control-key">MOUSE</span><span>Hover and click to select</span></li>
+                <li><span class="control-key">P / ESC IN GARDEN</span><span>Pause or resume the garden</span></li>
+              </ul>
+              <p class="controls-note">Garden controls will arrive with the playable levels.</p>
+            </section>
+
+            <section class="menu-info-section garden-preview" aria-labelledby="gardens-title">
+              <h2 id="gardens-title" class="menu-section-title">TWO GARDENS AWAIT</h2>
+              <div class="garden-tags">
+                <span><i aria-hidden="true">01</i> CALM TERRACE</span>
+                <span><i aria-hidden="true">02</i> KNOT CHALLENGE</span>
+              </div>
+            </section>
+            <p class="menu-edition">A QUIET PLACE TO GROW <span>•</span> ENVIRONMENT STUDY 01</p>
+          </aside>
+        </div>
 
         <section id="level-select-view" class="level-select-view" aria-labelledby="level-select-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> YOUR NEXT LITTLE ADVENTURE</p>
           <h2 id="level-select-title">CHOOSE YOUR GARDEN</h2>
-          <p class="level-intro">Two unique terraces are taking root. Choose a garden to preview its place in the journey.</p>
+          <p class="level-intro">Choose one of two unique terraces. Puzzle gameplay is not implemented yet.</p>
           <div class="level-options">
-            <button class="level-choice" type="button" data-level="01">
-              <span class="level-number">GARDEN 01</span>
-              <span class="level-name">The First Stitch</span>
-              <span class="level-status">IN THE MAKING</span>
+            <button class="level-choice" type="button" data-level="1">
+              <span class="level-number">LEVEL 1</span>
+              <span class="level-name">Calm Terrace</span>
+              <span class="level-status">GUIDED STARTER</span>
             </button>
-            <button class="level-choice" type="button" data-level="02">
-              <span class="level-number">GARDEN 02</span>
-              <span class="level-name">The Winding Path</span>
-              <span class="level-status">IN THE MAKING</span>
+            <button class="level-choice" type="button" data-level="2">
+              <span class="level-number">LEVEL 2</span>
+              <span class="level-name">Knot Challenge</span>
+              <span class="level-status">ADVANCED TERRACE</span>
             </button>
           </div>
-          <p id="menu-status" class="menu-status" role="status" aria-live="polite"></p>
-          <button id="back-to-menu" class="menu-back-button" type="button"><span aria-hidden="true">←</span> BACK TO MENU</button>
+          <div class="level-navigation">
+            <button id="level-instructions" class="menu-back-button" type="button" data-action="show-instructions"><span class="button-leaf" aria-hidden="true">✳</span> INSTRUCTIONS</button>
+            <button id="back-to-menu" class="menu-back-button" type="button" data-action="show-menu"><span aria-hidden="true">←</span> BACK TO MENU</button>
+          </div>
+        </section>
+
+        <section id="instructions-view" class="state-view instructions-view" aria-labelledby="instructions-title" hidden>
+          <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A NOTE BEFORE YOU BEGIN</p>
+          <h2 id="instructions-title">HOW TO GROW</h2>
+          <p class="instructions-objective">
+            <strong>The objective</strong>
+            <span>Guide thread through each miniature garden, discovering a route that completes its pattern while making thoughtful use of your supply.</span>
+          </p>
+          <p class="instructions-note">These are the planned puzzle goals. Threading and level gameplay are not implemented yet.</p>
+          <div class="state-actions">
+            <button id="instructions-back" class="menu-button menu-button-secondary" type="button" data-action="return-from-instructions">BACK</button>
+            <button id="instructions-level-select" class="menu-button menu-button-primary" type="button" data-action="show-levels">CHOOSE A GARDEN <span class="button-arrow" aria-hidden="true">→</span></button>
+          </div>
+        </section>
+
+        <section id="playing-view" class="state-view playing-view" aria-labelledby="playing-title" hidden>
+          <p id="playing-level-label" class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> GARDEN 01</p>
+          <h2 id="playing-title">CALM TERRACE</h2>
+          <p class="state-description">This garden is ready for its puzzle. Threading, resources, and level objectives will be added in a future phase.</p>
+          <div class="state-actions">
+            <button id="pause-game" class="menu-button menu-button-primary" type="button" data-action="pause-game">PAUSE GARDEN <span aria-hidden="true">Ⅱ</span></button>
+            <button id="play-back-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
+          </div>
+        </section>
+
+        <section id="pause-view" class="state-view pause-view" aria-labelledby="pause-title" hidden>
+          <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> TAKE A BREATH</p>
+          <h2 id="pause-title">GARDEN AT REST</h2>
+          <p class="state-description">Your garden is paused.</p>
+          <div class="state-actions state-actions-stack">
+            <button id="resume-game" class="menu-button menu-button-primary" type="button" data-action="resume-game">RESUME</button>
+            <button id="restart-game" class="menu-button menu-button-secondary" type="button" data-action="restart-game">RESTART LEVEL</button>
+            <button id="pause-back-to-levels" class="menu-back-button" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
+            <button id="pause-back-to-menu" class="menu-back-button" type="button" data-action="show-menu">MAIN MENU</button>
+          </div>
+        </section>
+
+        <section id="level-complete-view" class="state-view" aria-labelledby="level-complete-title" hidden>
+          <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A GARDEN WELL TENDED</p>
+          <h2 id="level-complete-title">TERRACE COMPLETE</h2>
+          <p class="state-description">This is where a completed garden will be celebrated.</p>
+          <div class="state-actions">
+            <button id="complete-restart" class="menu-button menu-button-primary" type="button" data-action="restart-complete">RESTART LEVEL</button>
+            <button id="complete-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
+          </div>
+          <button id="complete-to-menu" class="menu-back-button" type="button" data-action="show-menu">MAIN MENU</button>
+        </section>
+
+        <section id="game-over-view" class="state-view" aria-labelledby="game-over-title" hidden>
+          <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> EVERY PATH CAN BEGIN AGAIN</p>
+          <h2 id="game-over-title">GARDEN RESTING</h2>
+          <p class="state-description">Restart this garden or choose another terrace.</p>
+          <div class="state-actions">
+            <button id="game-over-restart" class="menu-button menu-button-primary" type="button" data-action="restart-game-over">RESTART LEVEL</button>
+            <button id="game-over-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
+          </div>
+          <button id="game-over-to-menu" class="menu-back-button" type="button" data-action="show-menu">MAIN MENU</button>
         </section>
       </div>
     </section>
-
-    <dialog id="instructions-dialog" class="instructions-dialog" aria-labelledby="instructions-title">
-      <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A NOTE BEFORE YOU BEGIN</p>
-      <h2 id="instructions-title">HOW TO GROW</h2>
-      <p class="instructions-objective">
-        <strong>The objective</strong>
-        <span>Guide thread through each miniature garden, discovering a route that completes its pattern while making thoughtful use of your supply.</span>
-      </p>
-      <p class="instructions-note">These are the planned puzzle goals. Threading and level gameplay are not implemented yet.</p>
-      <form method="dialog">
-        <button class="menu-button menu-button-primary instructions-close" type="submit">BACK TO GARDEN</button>
-      </form>
-    </dialog>
   </main>
   <script src="game.js" defer></script>
 </body>

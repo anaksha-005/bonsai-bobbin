@@ -15,15 +15,40 @@
 
   const GameState = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
+    INSTRUCTIONS: "INSTRUCTIONS",
     LEVEL_SELECT: "LEVEL_SELECT",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
-    LEVEL_COMPLETED: "LEVEL_COMPLETED",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER"
+  });
+
+  const GAME_STATE_TRANSITIONS = Object.freeze({
+    [GameState.MAIN_MENU]: [GameState.INSTRUCTIONS, GameState.LEVEL_SELECT],
+    [GameState.INSTRUCTIONS]: [GameState.MAIN_MENU, GameState.LEVEL_SELECT],
+    [GameState.LEVEL_SELECT]: [GameState.MAIN_MENU, GameState.INSTRUCTIONS, GameState.PLAYING],
+    [GameState.PLAYING]: [
+      GameState.PAUSED,
+      GameState.LEVEL_COMPLETE,
+      GameState.GAME_OVER,
+      GameState.LEVEL_SELECT,
+      GameState.MAIN_MENU
+    ],
+    [GameState.PAUSED]: [GameState.PLAYING, GameState.LEVEL_SELECT, GameState.MAIN_MENU],
+    [GameState.LEVEL_COMPLETE]: [GameState.PLAYING, GameState.LEVEL_SELECT, GameState.MAIN_MENU],
+    [GameState.GAME_OVER]: [GameState.PLAYING, GameState.LEVEL_SELECT, GameState.MAIN_MENU]
+  });
+
+  const LEVELS = Object.freeze({
+    1: Object.freeze({ name: "Calm Terrace", subtitle: "Guided Starter" }),
+    2: Object.freeze({ name: "Knot Challenge", subtitle: "Advanced Terrace" })
   });
 
   class StateManager {
     constructor(initialState = GameState.MAIN_MENU) {
+      if (!Object.values(GameState).includes(initialState)) {
+        throw new Error(`Invalid game state: ${initialState}`);
+      }
       this.current = initialState;
       this.previous = null;
       this.stateTime = 0;
@@ -35,6 +60,12 @@
       }
       if (this.current === nextState) {
         return;
+      }
+      if (!Object.values(GameState).includes(nextState)) {
+        throw new Error(`Invalid game state: ${nextState}`);
+      }
+      if (!GAME_STATE_TRANSITIONS[this.current].includes(nextState)) {
+        throw new Error(`Invalid game state transition: ${this.current} -> ${nextState}`);
       }
       this.previous = this.current;
       this.current = nextState;
@@ -261,7 +292,7 @@
     }
 
     render(ctx, context) {
-      if (!context.state.is(GameState.PLAYING) && !context.state.is(GameState.PAUSED)) {
+      if (!context.state.is(GameState.PLAYING)) {
         return;
       }
       ctx.save();
@@ -299,19 +330,41 @@
 
       this.menu = {
         panel: document.querySelector(".menu-panel"),
-        homeView: document.getElementById("home-view"),
-        levelView: document.getElementById("level-select-view"),
+        screen: document.getElementById("menu-screen"),
+        screens: {
+          [GameState.MAIN_MENU]: document.getElementById("main-menu-view"),
+          [GameState.INSTRUCTIONS]: document.getElementById("instructions-view"),
+          [GameState.LEVEL_SELECT]: document.getElementById("level-select-view"),
+          [GameState.PLAYING]: document.getElementById("playing-view"),
+          [GameState.PAUSED]: document.getElementById("pause-view"),
+          [GameState.LEVEL_COMPLETE]: document.getElementById("level-complete-view"),
+          [GameState.GAME_OVER]: document.getElementById("game-over-view")
+        },
         startButton: document.getElementById("start-game"),
-        instructionsButton: document.getElementById("open-instructions"),
-        instructionsDialog: document.getElementById("instructions-dialog"),
-        backButton: document.getElementById("back-to-menu"),
-        status: document.getElementById("menu-status")
+        instructionsBack: document.getElementById("instructions-back"),
+        firstLevel: document.querySelector(".level-choice"),
+        playingLevelLabel: document.getElementById("playing-level-label"),
+        playingTitle: document.getElementById("playing-title"),
+        pauseButton: document.getElementById("pause-game"),
+        resumeButton: document.getElementById("resume-game")
       };
-      if (Object.values(this.menu).some((element) => !element)) {
+      if (
+        !this.menu.panel ||
+        !this.menu.screen ||
+        Object.values(this.menu.screens).some((screen) => !screen) ||
+        !this.menu.startButton ||
+        !this.menu.instructionsBack ||
+        !this.menu.firstLevel ||
+        !this.menu.playingLevelLabel ||
+        !this.menu.playingTitle ||
+        !this.menu.pauseButton ||
+        !this.menu.resumeButton
+      ) {
         throw new Error("One or more game menu elements are missing.");
       }
 
       this.state = new StateManager(GameState.MAIN_MENU);
+      this.currentLevel = null;
       this.input = new InputManager(this.canvas);
       this.systems = {
         playerInteraction: new PlayerInteractionSystem(),
@@ -331,11 +384,8 @@
 
       this._onResize = this._onResize.bind(this);
       this._loop = this._loop.bind(this);
-      this._onStartGame = this._onStartGame.bind(this);
-      this._onOpenInstructions = this._onOpenInstructions.bind(this);
-      this._onBackToMenu = this._onBackToMenu.bind(this);
-      this._onLevelChosen = this._onLevelChosen.bind(this);
-      this._onMenuKeyDown = this._onMenuKeyDown.bind(this);
+      this._onMenuClick = this._onMenuClick.bind(this);
+      this._menuControlsBound = false;
     }
 
     init() {
@@ -344,6 +394,7 @@
       this.input.attach();
       this._bindMenuControls();
       this.resetAllSystems();
+      this._syncMenuToState();
       this.start();
     }
 
@@ -355,67 +406,143 @@
     }
 
     _bindMenuControls() {
-      this.menu.startButton.addEventListener("click", this._onStartGame);
-      this.menu.instructionsButton.addEventListener("click", this._onOpenInstructions);
-      this.menu.backButton.addEventListener("click", this._onBackToMenu);
-      this.menu.levelView.addEventListener("click", this._onLevelChosen);
-      window.addEventListener("keydown", this._onMenuKeyDown);
+      if (this._menuControlsBound) {
+        return;
+      }
+      this.menu.screen.addEventListener("click", this._onMenuClick);
+      this._menuControlsBound = true;
     }
 
     _unbindMenuControls() {
-      this.menu.startButton.removeEventListener("click", this._onStartGame);
-      this.menu.instructionsButton.removeEventListener("click", this._onOpenInstructions);
-      this.menu.backButton.removeEventListener("click", this._onBackToMenu);
-      this.menu.levelView.removeEventListener("click", this._onLevelChosen);
-      window.removeEventListener("keydown", this._onMenuKeyDown);
-    }
-
-    _onMenuKeyDown(event) {
-      if (event.code === "Escape" && this.state.is(GameState.LEVEL_SELECT)) {
-        this._showMainMenu();
-      }
-    }
-
-    _onStartGame() {
-      this._showLevelSelect();
-    }
-
-    _onOpenInstructions() {
-      if (!this.menu.instructionsDialog.open) {
-        this.menu.instructionsDialog.showModal();
-      }
-    }
-
-    _onBackToMenu() {
-      this._showMainMenu();
-    }
-
-    _onLevelChosen(event) {
-      const choice = event.target.closest(".level-choice");
-      if (!choice) {
+      if (!this._menuControlsBound) {
         return;
       }
-      this.menu.status.textContent = `Garden ${choice.dataset.level} is planned for a future phase; gameplay is not implemented yet.`;
+      this.menu.screen.removeEventListener("click", this._onMenuClick);
+      this._menuControlsBound = false;
     }
 
-    _showLevelSelect() {
-      this.state.setState(GameState.LEVEL_SELECT);
-      this.menu.panel.classList.add("level-mode");
-      this.menu.homeView.hidden = true;
-      this.menu.panel.querySelector(".menu-sidebar").hidden = true;
-      this.menu.levelView.hidden = false;
-      this.menu.status.textContent = "";
-      this.menu.levelView.querySelector(".level-choice").focus();
+    _onMenuClick(event) {
+      const button = event.target.closest("button");
+      if (!button || !this.menu.screen.contains(button)) {
+        return;
+      }
+      if (button.dataset.level) {
+        this._selectLevel(Number(button.dataset.level));
+        return;
+      }
+
+      const actions = {
+        "show-levels": () => this._transitionTo(GameState.LEVEL_SELECT),
+        "show-instructions": () => this._openInstructions(),
+        "return-from-instructions": () => this._returnFromInstructions(),
+        "show-menu": () => this._transitionTo(GameState.MAIN_MENU),
+        "pause-game": () => this._transitionTo(GameState.PAUSED),
+        "resume-game": () => this._transitionTo(GameState.PLAYING),
+        "restart-game": () => this._restartLevel(),
+        "choose-levels": () => this._transitionTo(GameState.LEVEL_SELECT),
+        "restart-complete": () => this._restartLevel(),
+        "restart-game-over": () => this._restartLevel()
+      };
+      const action = actions[button.dataset.action];
+      if (action) {
+        action();
+      }
     }
 
-    _showMainMenu() {
-      this.state.setState(GameState.MAIN_MENU);
-      this.menu.panel.classList.remove("level-mode");
-      this.menu.homeView.hidden = false;
-      this.menu.panel.querySelector(".menu-sidebar").hidden = false;
-      this.menu.levelView.hidden = true;
-      this.menu.status.textContent = "";
-      this.menu.startButton.focus();
+    _openInstructions() {
+      if (this.state.is(GameState.MAIN_MENU) || this.state.is(GameState.LEVEL_SELECT)) {
+        this._transitionTo(GameState.INSTRUCTIONS);
+      }
+    }
+
+    _returnFromInstructions() {
+      const previous = this.state.previous;
+      const returnState = previous === GameState.LEVEL_SELECT
+        ? GameState.LEVEL_SELECT
+        : GameState.MAIN_MENU;
+      this._transitionTo(returnState);
+    }
+
+    _selectLevel(levelNumber) {
+      if (!this.state.is(GameState.LEVEL_SELECT) || !LEVELS[levelNumber]) {
+        return;
+      }
+      this.currentLevel = Number(levelNumber);
+      this.systems.scoreHud.level = this.currentLevel;
+      this.resetAllSystems();
+      this._transitionTo(GameState.PLAYING);
+    }
+
+    _restartLevel() {
+      if (!this.currentLevel) {
+        this._transitionTo(GameState.LEVEL_SELECT);
+        return;
+      }
+      this.resetAllSystems();
+      this._transitionTo(GameState.PLAYING);
+    }
+
+    _transitionTo(nextState) {
+      this.state.setState(nextState);
+      this._syncMenuToState();
+    }
+
+    _syncMenuToState() {
+      const activeScreen = this.menu.screens[this.state.current];
+      if (!activeScreen) {
+        throw new Error(`No menu screen registered for state: ${this.state.current}`);
+      }
+      Object.entries(this.menu.screens).forEach(([state, screen]) => {
+        screen.hidden = state !== this.state.current;
+      });
+      this.menu.panel.classList.toggle("state-mode", !this.state.is(GameState.MAIN_MENU));
+
+      if (this.currentLevel && LEVELS[this.currentLevel]) {
+        const level = LEVELS[this.currentLevel];
+        this.menu.playingLevelLabel.textContent = `LEVEL ${this.currentLevel}  ·  ${level.subtitle.toUpperCase()}`;
+        this.menu.playingTitle.textContent = level.name.toUpperCase();
+      }
+
+      const focusTargets = {
+        [GameState.MAIN_MENU]: this.menu.startButton,
+        [GameState.INSTRUCTIONS]: this.menu.instructionsBack,
+        [GameState.LEVEL_SELECT]: this.menu.firstLevel,
+        [GameState.PLAYING]: this.menu.pauseButton,
+        [GameState.PAUSED]: this.menu.resumeButton,
+        [GameState.LEVEL_COMPLETE]: document.getElementById("complete-restart"),
+        [GameState.GAME_OVER]: document.getElementById("game-over-restart")
+      };
+      const focusTarget = focusTargets[this.state.current];
+      if (!focusTarget) {
+        throw new Error(`No focus target registered for state: ${this.state.current}`);
+      }
+      focusTarget.focus();
+    }
+
+    _handleStateShortcuts() {
+      if (this.input.wasKeyPressed("Escape")) {
+        if (this.state.is(GameState.INSTRUCTIONS)) {
+          this._returnFromInstructions();
+        } else if (
+          this.state.is(GameState.LEVEL_SELECT) ||
+          this.state.is(GameState.GAME_OVER) ||
+          this.state.is(GameState.LEVEL_COMPLETE)
+        ) {
+          this._transitionTo(GameState.MAIN_MENU);
+        } else if (this.state.is(GameState.PLAYING)) {
+          this._transitionTo(GameState.PAUSED);
+        } else if (this.state.is(GameState.PAUSED)) {
+          this._transitionTo(GameState.PLAYING);
+        }
+      }
+
+      if (this.input.wasKeyPressed("KeyP")) {
+        if (this.state.is(GameState.PLAYING)) {
+          this._transitionTo(GameState.PAUSED);
+        } else if (this.state.is(GameState.PAUSED)) {
+          this._transitionTo(GameState.PLAYING);
+        }
+      }
     }
 
     resetAllSystems() {
@@ -488,20 +615,6 @@
       this.rafId = requestAnimationFrame(this._loop);
     }
 
-    _handleStateShortcuts() {
-      if (this.input.wasKeyPressed("Escape") && this.state.is(GameState.LEVEL_SELECT)) {
-        this._showMainMenu();
-      }
-
-      if (this.input.wasKeyPressed("KeyP") || this.input.wasKeyPressed("Escape")) {
-        if (this.state.is(GameState.PLAYING)) {
-          this.state.setState(GameState.PAUSED);
-        } else if (this.state.is(GameState.PAUSED)) {
-          this.state.setState(GameState.PLAYING);
-        }
-      }
-    }
-
     update(dt) {
       this.state.update(dt);
       this._handleStateShortcuts();
@@ -538,7 +651,6 @@
       });
 
       this._renderGardenSignage(ctx);
-      this._renderStateOverlay(ctx);
     }
 
     _renderGarden(ctx) {
@@ -955,33 +1067,6 @@
       ctx.restore();
     }
 
-    _renderStateOverlay(ctx) {
-      ctx.save();
-      ctx.textAlign = "center";
-
-      if (this.state.is(GameState.PAUSED)) {
-        ctx.fillStyle = "rgba(12, 16, 14, 0.72)";
-        ctx.fillRect(0, 0, GAME_CONFIG.BASE_WIDTH, GAME_CONFIG.BASE_HEIGHT);
-
-        ctx.fillStyle = GAME_CONFIG.TEXT_COLOR;
-        ctx.font = "700 44px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("PAUSED", GAME_CONFIG.BASE_WIDTH * 0.5, 340);
-
-        ctx.fillStyle = GAME_CONFIG.MUTED_TEXT_COLOR;
-        ctx.font = "500 18px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("Press P or ESC to resume", GAME_CONFIG.BASE_WIDTH * 0.5, 385);
-      } else if (this.state.is(GameState.LEVEL_COMPLETED)) {
-        ctx.fillStyle = GAME_CONFIG.ACCENT_COLOR;
-        ctx.font = "700 44px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("LEVEL COMPLETED", GAME_CONFIG.BASE_WIDTH * 0.5, 330);
-      } else if (this.state.is(GameState.GAME_OVER)) {
-        ctx.fillStyle = "#e06c75";
-        ctx.font = "700 44px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("GAME OVER", GAME_CONFIG.BASE_WIDTH * 0.5, 330);
-      }
-
-      ctx.restore();
-    }
   }
 
   window.addEventListener("DOMContentLoaded", () => {
