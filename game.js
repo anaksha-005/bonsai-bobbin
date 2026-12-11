@@ -108,6 +108,10 @@
   const COLLISION_EPSILON = 0.6;
   const MAX_COLLISIONS_PER_STEP = 4;
   const GEOMETRY_EPSILON = 0.0001;
+  const THREAD_CONTROL_KEYS = new Set([
+    "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+    "KeyW", "KeyA", "KeyS", "KeyD"
+  ]);
 
   function dotProduct(a, b) {
     return a.x * b.x + a.y * b.y;
@@ -258,6 +262,9 @@
     }
 
     _onKeyDown(event) {
+      if (THREAD_CONTROL_KEYS.has(event.code)) {
+        event.preventDefault();
+      }
       if (!this.keysDown.has(event.code)) {
         this.keysPressed.add(event.code);
       }
@@ -575,17 +582,32 @@
       this.threads = new Map();
       this.resourceChanged = false;
       this.connectionChanged = false;
+      this.feedbackChanged = false;
+      this.feedbackMessage = "Activate a bobbin, then guide its thread toward an angled rail.";
+      this.feedbackTone = "info";
+      this.feedbackTime = 0;
     }
 
     reset() {
       this.threads.clear();
       this.resourceChanged = false;
       this.connectionChanged = false;
+      this.feedbackChanged = true;
+      this.feedbackMessage = "Activate a bobbin, then guide its thread toward an angled rail.";
+      this.feedbackTone = "info";
+      this.feedbackTime = 0;
     }
 
     activateBobbin(bobbin) {
       const thread = this._getOrCreateThread(bobbin);
       thread.isActive = true;
+    }
+
+    setFeedback(message, tone = "info", duration = 2.4) {
+      this.feedbackMessage = message;
+      this.feedbackTone = tone;
+      this.feedbackTime = duration;
+      this.feedbackChanged = true;
     }
 
     deactivateBobbin(bobbin) {
@@ -626,6 +648,15 @@
     update(dt, context) {
       this.resourceChanged = false;
       this.connectionChanged = false;
+      this.feedbackChanged = false;
+      if (this.feedbackTime > 0) {
+        this.feedbackTime = Math.max(0, this.feedbackTime - dt);
+        if (this.feedbackTime === 0) {
+          this.feedbackMessage = "";
+          this.feedbackTone = "info";
+          this.feedbackChanged = true;
+        }
+      }
       if (!context.state.is(GameState.PLAYING)) {
         return;
       }
@@ -718,6 +749,16 @@
               bobbin.connectedNodeIds.push(targetHit.target.id);
             }
             this.connectionChanged = true;
+            const progress = targetSystem.getProgress();
+            this.setFeedback(
+              `${targetHit.target.label} connected after a bumper rebound · ${progress.completed}/${progress.total} nodes.`,
+              "success"
+            );
+          } else {
+            this.setFeedback(
+              "Direct route blocked. Reach a seam only after rebounding from an angled rail.",
+              "warning"
+            );
           }
           targetHit.target.flashTime = thread.reboundCount > 0 ? 0.55 : 0.4;
           remaining = { x: 0, y: 0 };
@@ -735,6 +776,7 @@
           thread.reboundCount += 1;
           thread.reboundBumperIds.push(bumperHit.bumper.id);
           bumperSystem.recordImpact(bumperHit.bumper, position);
+          this.setFeedback("Rebound! Thread reflected from an angled rail.", "success");
 
           const residualScale = 1 - bumperHit.time;
           const residual = {
@@ -1257,6 +1299,16 @@
       this.score = 0;
     }
 
+    updateScore(bobbins, seamObjectives) {
+      const progress = seamObjectives.getProgress();
+      if (progress.completed === 0) {
+        this.score = 0;
+        return;
+      }
+      const remainingThread = bobbins.reduce((total, bobbin) => total + bobbin.remainingThread, 0);
+      this.score = progress.completed * 1000 + Math.floor(remainingThread);
+    }
+
     render(ctx, context) {
       if (!context.state.is(GameState.PLAYING)) {
         return;
@@ -1314,6 +1366,7 @@
         playingTitle: document.getElementById("playing-title"),
         levelObjective: document.getElementById("level-objective"),
         threadControlNote: document.getElementById("thread-control-note"),
+        gameFeedback: document.getElementById("game-feedback"),
         bobbinName: document.getElementById("bobbin-name"),
         bobbinDetail: document.getElementById("bobbin-detail"),
         bobbinMeter: document.getElementById("bobbin-meter"),
@@ -1323,7 +1376,8 @@
         patternProgressFill: document.getElementById("pattern-progress-fill"),
         bobbinActivateButton: document.getElementById("bobbin-activate"),
         pauseButton: document.getElementById("pause-game"),
-        resumeButton: document.getElementById("resume-game")
+        resumeButton: document.getElementById("resume-game"),
+        levelCompleteScore: document.getElementById("level-complete-score")
       };
       if (
         !this.menu.panel ||
@@ -1337,6 +1391,7 @@
         !this.menu.playingTitle ||
         !this.menu.levelObjective ||
         !this.menu.threadControlNote ||
+        !this.menu.gameFeedback ||
         !this.menu.bobbinName ||
         !this.menu.bobbinDetail ||
         !this.menu.bobbinMeter ||
@@ -1346,7 +1401,8 @@
         !this.menu.patternProgressFill ||
         !this.menu.bobbinActivateButton ||
         !this.menu.pauseButton ||
-        !this.menu.resumeButton
+        !this.menu.resumeButton ||
+        !this.menu.levelCompleteScore
       ) {
         throw new Error("One or more game menu elements are missing.");
       }
@@ -1438,8 +1494,13 @@
           if (bobbin) {
             if (bobbin.isActive) {
               this.systems.threadPhysics.activateBobbin(bobbin);
+              this.systems.threadPhysics.setFeedback(
+                `${bobbin.label} activated. Guide its thread to an angled rail.`,
+                "info"
+              );
             } else {
               this.systems.threadPhysics.deactivateBobbin(bobbin);
+              this.systems.threadPhysics.setFeedback(`${bobbin.label} deactivated.`, "info");
             }
             this.systems.threadResources.bindBobbin(bobbin);
             this._updateBobbinHud();
@@ -1503,6 +1564,10 @@
       this.menu.screen.hidden = this.state.is(GameState.PLAYING);
       this.menu.panel.classList.toggle("state-mode", !this.state.is(GameState.MAIN_MENU));
 
+      this.input.keysDown.clear();
+      this.input.pointer.dragX = 0;
+      this.input.pointer.dragY = 0;
+
       if (this.currentLevel && LEVEL_CONFIGS[this.currentLevel]) {
         const level = LEVEL_CONFIGS[this.currentLevel];
         this.menu.playingLevelLabel.textContent = `LEVEL ${this.currentLevel}  ·  ${level.subtitle.toUpperCase()}`;
@@ -1510,13 +1575,16 @@
         this.menu.levelObjective.textContent = level.objective;
         this.menu.threadControlNote.textContent = level.guidance;
       }
+      if (this.state.is(GameState.LEVEL_COMPLETE)) {
+        this.menu.levelCompleteScore.textContent = `GARDEN SCORE · ${this.systems.scoreHud.score}`;
+      }
       this._updateBobbinHud();
 
       const focusTargets = {
         [GameState.MAIN_MENU]: this.menu.startButton,
         [GameState.INSTRUCTIONS]: this.menu.instructionsBack,
         [GameState.LEVEL_SELECT]: this.menu.firstLevel,
-        [GameState.PLAYING]: this.menu.pauseButton,
+        [GameState.PLAYING]: this.canvas,
         [GameState.PAUSED]: this.menu.resumeButton,
         [GameState.LEVEL_COMPLETE]: document.getElementById("complete-restart"),
         [GameState.GAME_OVER]: document.getElementById("game-over-restart")
@@ -1530,6 +1598,8 @@
 
     _updateBobbinHud() {
       this._updatePatternHud();
+      this.menu.gameFeedback.textContent = this.systems.threadPhysics.feedbackMessage;
+      this.menu.gameFeedback.dataset.tone = this.systems.threadPhysics.feedbackTone;
       const selected = this.systems.bobbinArrays.getSelectedBobbin();
       const activateButton = this.menu.bobbinActivateButton;
       if (!selected) {
@@ -1590,8 +1660,14 @@
       this.canvas.style.cursor = hovered ? "pointer" : "crosshair";
 
       if (pointer.justPressed) {
-        bobbins.selectedBobbinId = hovered ? hovered.id : null;
-        this._updateBobbinHud();
+        if (hovered) {
+          bobbins.selectedBobbinId = hovered.id;
+          this.systems.threadPhysics.setFeedback(
+            `${hovered.label} selected. Activate it to guide thread.`,
+            "info"
+          );
+          this._updateBobbinHud();
+        }
       }
     }
 
@@ -1710,12 +1786,28 @@
         });
         if (
           this.systems.threadPhysics.resourceChanged ||
-          this.systems.threadPhysics.connectionChanged
+          this.systems.threadPhysics.connectionChanged ||
+          this.systems.threadPhysics.feedbackChanged
         ) {
           this._updateBobbinHud();
         }
+        this.systems.scoreHud.updateScore(
+          this.systems.bobbinArrays.bobbins,
+          this.systems.seamObjectives
+        );
         if (this.systems.seamObjectives.isComplete) {
           this._transitionTo(GameState.LEVEL_COMPLETE);
+        } else {
+          const bobbins = this.systems.bobbinArrays.bobbins;
+          const allThreadSpent = bobbins.length > 0 &&
+            bobbins.every((bobbin) => bobbin.remainingThread <= GEOMETRY_EPSILON);
+          if (allThreadSpent) {
+            this.systems.threadPhysics.setFeedback(
+              "All thread supplies are empty. The pattern is unfinished.",
+              "warning"
+            );
+            this._transitionTo(GameState.GAME_OVER);
+          }
         }
       }
     }

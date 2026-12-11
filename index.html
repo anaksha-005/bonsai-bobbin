@@ -14,6 +14,7 @@
         width="1280"
         height="720"
         role="img"
+        tabindex="0"
         aria-label="A bonsai garden terrace with bobbin start points, angled wooden bumpers, and seam pattern nodes."
       >
         A miniature bonsai garden terrace.
@@ -37,6 +38,7 @@
             <p class="play-hud-eyebrow">SELECTED BOBBIN</p>
             <h3 id="bobbin-name">No bobbin selected</h3>
             <p id="bobbin-detail" class="bobbin-detail">Click a bobbin on the terrace to inspect its thread.</p>
+            <p id="game-feedback" class="game-feedback" data-tone="info" aria-live="polite">Activate a bobbin, then guide its thread toward an angled rail.</p>
             <div id="bobbin-meter" class="bobbin-meter" role="progressbar" aria-label="Remaining bobbin thread" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
               <span id="bobbin-meter-fill"></span>
             </div>
@@ -143,8 +145,9 @@
 
         <section id="level-complete-view" class="state-view" aria-labelledby="level-complete-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A GARDEN WELL TENDED</p>
-          <h2 id="level-complete-title">PATTERN COMPLETE</h2>
+          <h2 id="level-complete-title">LEVEL COMPLETE</h2>
           <p class="state-description">Every seam node is connected by a thread route with an angled-bumper rebound. The full garden pattern is complete.</p>
+          <p id="level-complete-score" class="level-score" aria-live="polite">GARDEN SCORE · 0</p>
           <div class="state-actions">
             <button id="complete-restart" class="menu-button menu-button-primary" type="button" data-action="restart-complete">RESTART LEVEL</button>
             <button id="complete-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
@@ -155,7 +158,7 @@
         <section id="game-over-view" class="state-view" aria-labelledby="game-over-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> EVERY PATH CAN BEGIN AGAIN</p>
           <h2 id="game-over-title">GARDEN RESTING</h2>
-          <p class="state-description">Restart this garden or choose another terrace.</p>
+          <p id="game-over-description" class="state-description">All bobbins are empty before the full pattern is complete. Restart this garden or choose another terrace.</p>
           <div class="state-actions">
             <button id="game-over-restart" class="menu-button menu-button-primary" type="button" data-action="restart-game-over">RESTART LEVEL</button>
             <button id="game-over-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
