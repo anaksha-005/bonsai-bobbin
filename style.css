@@ -60,17 +60,22 @@ body {
 .play-hud {
   position: absolute;
   z-index: 3;
-  top: clamp(8px, 2.2vw, 20px);
+  top: clamp(34px, 4vw, 48px);
   left: 50%;
-  width: min(350px, calc(100% - 24px));
+  width: min(920px, calc(100% - 24px));
   transform: translateX(-50%);
   color: #f3efdf;
 }
 
 .play-hud-card {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
+  grid-template-areas:
+    "heading progress resource"
+    "objective guidance rule";
+  grid-template-columns: 1fr 1fr 1.2fr;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 11px 14px;
   border: 1px solid rgba(224, 225, 190, 0.33);
   border-radius: 14px;
   background: linear-gradient(140deg, rgba(25, 43, 32, 0.94), rgba(32, 50, 37, 0.9));
@@ -79,6 +84,7 @@ body {
 }
 
 .play-hud-heading {
+  grid-area: heading;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -99,6 +105,7 @@ body {
 }
 
 .pattern-progress {
+  grid-area: progress;
   display: grid;
   gap: 5px;
   color: #d3d9ac;
@@ -152,6 +159,7 @@ body {
 }
 
 .bobbin-resource-card {
+  grid-area: resource;
   display: grid;
   gap: 6px;
   padding-top: 9px;
@@ -197,11 +205,27 @@ body {
   opacity: 0.42;
 }
 
+.level-objective {
+  grid-area: objective;
+  color: #e5d8a1;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
 .thread-control-note,
 .bobbin-rule {
   color: rgba(226, 225, 205, 0.57);
   font-size: 9px;
   line-height: 1.45;
+}
+
+.thread-control-note {
+  grid-area: guidance;
+}
+
+.bobbin-rule {
+  grid-area: rule;
 }
 
 .menu-screen {
@@ -701,10 +725,19 @@ body {
 @media (max-width: 680px) {
   .play-hud {
     top: 5px;
+    left: 50%;
     width: min(320px, calc(100% - 14px));
+    transform: translateX(-50%);
   }
 
   .play-hud-card {
+    grid-template-areas:
+      "heading progress"
+      "resource resource"
+      "objective objective"
+      "guidance guidance"
+      "rule rule";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 3px;
     padding: 5px 7px;
   }
@@ -776,6 +809,11 @@ body {
   }
 
   .thread-control-note {
+    font-size: 6px;
+    line-height: 1.2;
+  }
+
+  .level-objective {
     font-size: 6px;
     line-height: 1.2;
   }

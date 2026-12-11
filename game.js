@@ -39,65 +39,66 @@
     [GameState.GAME_OVER]: [GameState.PLAYING, GameState.LEVEL_SELECT, GameState.MAIN_MENU]
   });
 
-  const LEVELS = Object.freeze({
-    1: Object.freeze({ name: "Calm Terrace", subtitle: "Guided Starter" }),
-    2: Object.freeze({ name: "Knot Challenge", subtitle: "Advanced Terrace" })
-  });
-
-  const BOBBIN_LAYOUTS = Object.freeze({
-    1: [
-      { id: "calm-west", label: "Bobbin 01", x: 410, y: 556, capacity: 84, color: "#b86f54" },
-      { id: "calm-center", label: "Bobbin 02", x: 644, y: 566, capacity: 100, color: "#54877d" },
-      { id: "calm-east", label: "Bobbin 03", x: 876, y: 550, capacity: 76, color: "#c89b48" }
-    ],
-    2: [
-      { id: "knot-west", label: "Bobbin 01", x: 328, y: 564, capacity: 96, color: "#b86f54" },
-      { id: "knot-midwest", label: "Bobbin 02", x: 520, y: 572, capacity: 82, color: "#54877d" },
-      { id: "knot-mideast", label: "Bobbin 03", x: 752, y: 568, capacity: 112, color: "#c89b48" },
-      { id: "knot-east", label: "Bobbin 04", x: 958, y: 554, capacity: 88, color: "#718951" }
-    ]
-  });
-
-  const BUMPER_LAYOUTS = Object.freeze({
-    1: [
-      { id: "calm-west-rail", start: { x: 510, y: 493 }, end: { x: 582, y: 541 } },
-      { id: "calm-center-rail", start: { x: 610, y: 519 }, end: { x: 681, y: 465 } },
-      { id: "calm-east-rail", start: { x: 762, y: 515 }, end: { x: 832, y: 466 } },
-      { id: "calm-seam-deflector", start: { x: 888, y: 510 }, end: { x: 864, y: 486 } }
-    ],
-    2: [
-      { id: "knot-west-rail", start: { x: 390, y: 510 }, end: { x: 465, y: 458 } },
-      { id: "knot-midwest-rail", start: { x: 560, y: 516 }, end: { x: 633, y: 462 } },
-      { id: "knot-mideast-rail", start: { x: 694, y: 466 }, end: { x: 765, y: 518 } },
-      { id: "knot-east-rail", start: { x: 839, y: 512 }, end: { x: 912, y: 459 } },
-      { id: "knot-west-seam-deflector", start: { x: 340, y: 524 }, end: { x: 316, y: 500 } },
-      { id: "knot-east-seam-deflector", start: { x: 970, y: 514 }, end: { x: 946, y: 490 } }
-    ]
-  });
-
-  const SEAM_PATTERN_LAYOUTS = Object.freeze({
+  const LEVEL_CONFIGS = Object.freeze({
     1: Object.freeze({
-      name: "Calm Current",
-      nodes: [
-        { id: "calm-seam-01", label: "SEAM 01", x: 700, y: 500 },
-        { id: "calm-seam-02", label: "SEAM 02", x: 830, y: 500 }
+      name: "Calm Terrace",
+      subtitle: "Guided Starter",
+      objective: "Complete both Calm Current seam nodes before your bobbins run dry.",
+      guidance: "Bobbin 02: steer up into the center rail, then right to SEAM 01. Bobbin 03: steer up into the nearby deflector, then left to SEAM 02.",
+      bobbins: [
+        { id: "calm-west", label: "Bobbin 01", x: 410, y: 556, capacity: 96, color: "#b86f54" },
+        { id: "calm-center", label: "Bobbin 02", x: 644, y: 566, capacity: 96, color: "#54877d" },
+        { id: "calm-east", label: "Bobbin 03", x: 876, y: 550, capacity: 96, color: "#c89b48" }
       ],
-      sections: [
-        { from: "calm-seam-01", to: "calm-seam-02" }
-      ]
+      bumpers: [
+        { id: "calm-west-rail", start: { x: 510, y: 493 }, end: { x: 582, y: 541 } },
+        { id: "calm-center-rail", start: { x: 610, y: 519 }, end: { x: 681, y: 465 } },
+        { id: "calm-east-rail", start: { x: 762, y: 515 }, end: { x: 832, y: 466 } },
+        { id: "calm-seam-deflector", start: { x: 888, y: 510 }, end: { x: 864, y: 486 } }
+      ],
+      seamPattern: {
+        name: "Calm Current",
+        nodes: [
+          { id: "calm-seam-01", label: "SEAM 01", x: 700, y: 500 },
+          { id: "calm-seam-02", label: "SEAM 02", x: 830, y: 500 }
+        ],
+        sections: [
+          { from: "calm-seam-01", to: "calm-seam-02" }
+        ]
+      }
     }),
     2: Object.freeze({
-      name: "Knot Blossom",
-      nodes: [
-        { id: "knot-seam-01", label: "SEAM 01", x: 282, y: 514 },
-        { id: "knot-seam-02", label: "SEAM 02", x: 714, y: 530 },
-        { id: "knot-seam-03", label: "SEAM 03", x: 912, y: 504 }
+      name: "Knot Challenge",
+      subtitle: "Advanced Terrace",
+      objective: "Connect all three Knot Blossom nodes using angled bumper rebounds.",
+      guidance: "Plan each route carefully and conserve the thread in each bobbin as you link the marked nodes.",
+      bobbins: [
+        { id: "knot-west", label: "Bobbin 01", x: 328, y: 564, capacity: 96, color: "#b86f54" },
+        { id: "knot-midwest", label: "Bobbin 02", x: 520, y: 572, capacity: 82, color: "#54877d" },
+        { id: "knot-mideast", label: "Bobbin 03", x: 752, y: 568, capacity: 112, color: "#c89b48" },
+        { id: "knot-east", label: "Bobbin 04", x: 958, y: 554, capacity: 88, color: "#718951" }
       ],
-      sections: [
-        { from: "knot-seam-01", to: "knot-seam-02" },
-        { from: "knot-seam-02", to: "knot-seam-03" },
-        { from: "knot-seam-03", to: "knot-seam-01" }
-      ]
+      bumpers: [
+        { id: "knot-west-rail", start: { x: 390, y: 510 }, end: { x: 465, y: 458 } },
+        { id: "knot-midwest-rail", start: { x: 560, y: 516 }, end: { x: 633, y: 462 } },
+        { id: "knot-mideast-rail", start: { x: 694, y: 466 }, end: { x: 765, y: 518 } },
+        { id: "knot-east-rail", start: { x: 839, y: 512 }, end: { x: 912, y: 459 } },
+        { id: "knot-west-seam-deflector", start: { x: 340, y: 524 }, end: { x: 316, y: 500 } },
+        { id: "knot-east-seam-deflector", start: { x: 970, y: 514 }, end: { x: 946, y: 490 } }
+      ],
+      seamPattern: {
+        name: "Knot Blossom",
+        nodes: [
+          { id: "knot-seam-01", label: "SEAM 01", x: 282, y: 514 },
+          { id: "knot-seam-02", label: "SEAM 02", x: 714, y: 530 },
+          { id: "knot-seam-03", label: "SEAM 03", x: 912, y: 504 }
+        ],
+        sections: [
+          { from: "knot-seam-01", to: "knot-seam-02" },
+          { from: "knot-seam-02", to: "knot-seam-03" },
+          { from: "knot-seam-03", to: "knot-seam-01" }
+        ]
+      }
     })
   });
 
@@ -352,7 +353,7 @@
     }
 
     reset() {
-      const layout = BOBBIN_LAYOUTS[this.level];
+      const layout = LEVEL_CONFIGS[this.level].bobbins;
       this.bobbins = layout.map((bobbin) => ({
         id: bobbin.id,
         label: bobbin.label,
@@ -370,7 +371,7 @@
     }
 
     setLevel(level) {
-      if (!BOBBIN_LAYOUTS[level]) {
+      if (!LEVEL_CONFIGS[level]) {
         throw new Error(`No bobbin layout configured for level ${level}.`);
       }
       this.level = level;
@@ -892,7 +893,7 @@
     }
 
     setLevel(level) {
-      if (!BUMPER_LAYOUTS[level]) {
+      if (!LEVEL_CONFIGS[level]) {
         throw new Error(`No bumper layout configured for level ${level}.`);
       }
       this.level = level;
@@ -900,7 +901,7 @@
     }
 
     reset() {
-      this.bumpers = BUMPER_LAYOUTS[this.level].map((layout) => {
+      this.bumpers = LEVEL_CONFIGS[this.level].bumpers.map((layout) => {
         const dx = layout.end.x - layout.start.x;
         const dy = layout.end.y - layout.start.y;
         const length = Math.hypot(dx, dy);
@@ -1082,7 +1083,7 @@
     }
 
     setLevel(level) {
-      if (!SEAM_PATTERN_LAYOUTS[level]) {
+      if (!LEVEL_CONFIGS[level]) {
         throw new Error(`No seam pattern configured for level ${level}.`);
       }
       this.level = level;
@@ -1090,7 +1091,7 @@
     }
 
     reset() {
-      const pattern = SEAM_PATTERN_LAYOUTS[this.level];
+      const pattern = LEVEL_CONFIGS[this.level].seamPattern;
       this.patternName = pattern.name;
       this.targets = pattern.nodes.map((node) => ({
         ...node,
@@ -1311,6 +1312,8 @@
         firstLevel: document.querySelector(".level-choice"),
         playingLevelLabel: document.getElementById("playing-level-label"),
         playingTitle: document.getElementById("playing-title"),
+        levelObjective: document.getElementById("level-objective"),
+        threadControlNote: document.getElementById("thread-control-note"),
         bobbinName: document.getElementById("bobbin-name"),
         bobbinDetail: document.getElementById("bobbin-detail"),
         bobbinMeter: document.getElementById("bobbin-meter"),
@@ -1332,6 +1335,8 @@
         !this.menu.firstLevel ||
         !this.menu.playingLevelLabel ||
         !this.menu.playingTitle ||
+        !this.menu.levelObjective ||
+        !this.menu.threadControlNote ||
         !this.menu.bobbinName ||
         !this.menu.bobbinDetail ||
         !this.menu.bobbinMeter ||
@@ -1462,7 +1467,7 @@
     }
 
     _selectLevel(levelNumber) {
-      if (!this.state.is(GameState.LEVEL_SELECT) || !LEVELS[levelNumber]) {
+      if (!this.state.is(GameState.LEVEL_SELECT) || !LEVEL_CONFIGS[levelNumber]) {
         return;
       }
       this.currentLevel = Number(levelNumber);
@@ -1498,10 +1503,12 @@
       this.menu.screen.hidden = this.state.is(GameState.PLAYING);
       this.menu.panel.classList.toggle("state-mode", !this.state.is(GameState.MAIN_MENU));
 
-      if (this.currentLevel && LEVELS[this.currentLevel]) {
-        const level = LEVELS[this.currentLevel];
+      if (this.currentLevel && LEVEL_CONFIGS[this.currentLevel]) {
+        const level = LEVEL_CONFIGS[this.currentLevel];
         this.menu.playingLevelLabel.textContent = `LEVEL ${this.currentLevel}  ·  ${level.subtitle.toUpperCase()}`;
         this.menu.playingTitle.textContent = level.name.toUpperCase();
+        this.menu.levelObjective.textContent = level.objective;
+        this.menu.threadControlNote.textContent = level.guidance;
       }
       this._updateBobbinHud();
 
@@ -2123,17 +2130,30 @@
     }
 
     _renderGardenSignage(ctx) {
+      const activeLevel = this.currentLevel && LEVEL_CONFIGS[this.currentLevel];
       ctx.save();
       ctx.textBaseline = "middle";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(36, 52, 43, 0.76)";
       ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
       ctx.letterSpacing = "2px";
-      ctx.fillText("G1242  /  THE GARDEN ARCHIVE", 42, 38);
+      ctx.fillText(
+        this.state.is(GameState.PLAYING) && activeLevel
+          ? `LEVEL ${this.currentLevel}  /  ${activeLevel.name.toUpperCase()}`
+          : "G1242  /  THE GARDEN ARCHIVE",
+        42,
+        38
+      );
       ctx.textAlign = "right";
       ctx.fillStyle = "rgba(45, 59, 47, 0.68)";
       ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText("ENVIRONMENT STUDY     •     01", 1238, 38);
+      ctx.fillText(
+        this.state.is(GameState.PLAYING)
+          ? "BOBBIN  →  BUMPER  →  SEAM"
+          : "ENVIRONMENT STUDY     •     01",
+        1238,
+        38
+      );
 
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(34, 47, 38, 0.76)";
