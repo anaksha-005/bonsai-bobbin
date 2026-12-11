@@ -26,27 +26,40 @@
               <p id="playing-level-label" class="play-hud-eyebrow">LEVEL 1 · GUIDED STARTER</p>
               <h2 id="playing-title">CALM TERRACE</h2>
             </div>
-            <button id="pause-game" class="hud-pause-button" type="button" data-action="pause-game">PAUSE <span aria-hidden="true">Ⅱ</span></button>
+            <div class="hud-heading-actions">
+              <p class="hud-score" aria-label="Current score">SCORE <strong id="score-value">0</strong></p>
+              <button id="bobbin-activate" class="bobbin-activate-button" type="button" data-action="toggle-bobbin" aria-pressed="false" disabled>ACTIVATE BOBBIN</button>
+              <button id="pause-game" class="hud-pause-button" type="button" data-action="pause-game">PAUSE <span aria-hidden="true">Ⅱ</span></button>
+            </div>
           </div>
+          <p id="level-objective" class="level-objective">Complete both Calm Current seam nodes before your bobbins run dry.</p>
           <div class="pattern-progress" aria-live="polite">
             <span id="pattern-progress-label">CALM CURRENT · 0 / 2 NODES</span>
             <div id="pattern-progress-meter" class="pattern-progress-meter" role="progressbar" aria-label="Seam pattern nodes completed" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0">
               <span id="pattern-progress-fill"></span>
             </div>
           </div>
+          <section class="bobbin-supplies" aria-label="Individual bobbin thread supplies">
+            <p class="play-hud-eyebrow">THREAD SUPPLIES <span id="bobbin-count"></span></p>
+            <div id="bobbin-resource-list" class="bobbin-resource-list" role="group" aria-label="Select a bobbin to inspect its thread"></div>
+          </section>
           <div class="bobbin-resource-card" aria-live="polite">
-            <p class="play-hud-eyebrow">SELECTED BOBBIN</p>
-            <h3 id="bobbin-name">No bobbin selected</h3>
-            <p id="bobbin-detail" class="bobbin-detail">Click a bobbin on the terrace to inspect its thread.</p>
-            <p id="game-feedback" class="game-feedback" data-tone="info" aria-live="polite">Activate a bobbin, then guide its thread toward an angled rail.</p>
+            <div class="selected-bobbin-copy">
+              <p class="play-hud-eyebrow">SELECTED BOBBIN</p>
+              <h3 id="bobbin-name">No bobbin selected</h3>
+              <p id="bobbin-detail" class="bobbin-detail">Click a bobbin on the terrace to inspect its thread.</p>
+            </div>
             <div id="bobbin-meter" class="bobbin-meter" role="progressbar" aria-label="Remaining bobbin thread" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
               <span id="bobbin-meter-fill"></span>
             </div>
-            <button id="bobbin-activate" class="bobbin-activate-button" type="button" data-action="toggle-bobbin" aria-pressed="false" disabled>ACTIVATE BOBBIN</button>
           </div>
-          <p id="level-objective" class="level-objective">Complete both Calm Current seam nodes before your bobbins run dry.</p>
+          <div id="hazard-status" class="hazard-status" role="status" aria-label="Branch knot hazard status" hidden>
+            <span class="play-hud-eyebrow">BRANCH KNOTS</span>
+            <div id="hazard-status-list" class="hazard-status-list"></div>
+          </div>
           <p id="thread-control-note" class="thread-control-note">Bobbin 02: steer up into the center rail, then right to SEAM 01. Bobbin 03: steer up into the nearby deflector, then left to SEAM 02.</p>
           <p class="bobbin-rule">Seams connect only after a bumper rebound. Direct bobbin-to-seam routes are blocked.</p>
+          <p id="game-feedback" class="game-feedback" data-tone="info" aria-live="polite">Activate a bobbin, then guide its thread toward an angled rail.</p>
         </div>
       </section>
     </div>

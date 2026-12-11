@@ -892,12 +892,12 @@
             this.connectionChanged = true;
             const progress = targetSystem.getProgress();
             this.setFeedback(
-              `${targetHit.target.label} connected after a bumper rebound · ${progress.completed}/${progress.total} nodes.`,
+              `${targetHit.target.label} reached after a bumper rebound · ${progress.completed}/${progress.total} nodes.`,
               "success"
             );
           } else {
             this.setFeedback(
-              "Direct route blocked. Reach a seam only after rebounding from an angled rail.",
+              "Direct route blocked. Rebound off an angled rail before the seam.",
               "warning"
             );
           }
@@ -917,7 +917,7 @@
           this._recordPoint(thread, position, true);
           knotSystem.recordImpact(knotHit.hazard, bobbin.id, position);
           this.setFeedback(
-            `${knotHit.hazard.label} blocks this path. Steer around its danger zone or switch bobbins.`,
+            `${knotHit.hazard.label} blocks this path. Reroute or switch bobbins.`,
             "warning"
           );
           remaining = { x: 0, y: 0 };
@@ -1471,6 +1471,7 @@
       super("BranchKnotHazardSystem");
       this.level = 1;
       this.hazards = [];
+      this.statusChanged = false;
     }
 
     setLevel(level) {
@@ -1482,6 +1483,7 @@
     }
 
     reset() {
+      this.statusChanged = true;
       const layouts = LEVEL_CONFIGS[this.level].branchKnots || [];
       this.hazards = layouts.map((layout) => {
         const maxGrowthLength = Math.hypot(
@@ -1520,6 +1522,7 @@
     }
 
     update(dt, context) {
+      this.statusChanged = false;
       if (this.level !== 2 || !context.state.is(GameState.PLAYING)) {
         return;
       }
@@ -1552,18 +1555,21 @@
           hazard.growthState = "growing";
         }
 
+        if (hazard.growthState !== previousState) {
+          this.statusChanged = true;
+        }
         if (hazard.growthState !== previousState && hazard.growthState === "warning") {
           const warningSeconds = Math.ceil(
             (hazard.activeAt - hazard.growthLength) / hazard.growthRate
           );
           context.systems.threadPhysics.setFeedback(
-            `${hazard.label} is approaching the terrace. Reroute or switch bobbins; danger in about ${warningSeconds}s.`,
+            `${hazard.label}: danger in about ${warningSeconds}s. Reroute or switch bobbins.`,
             "warning",
             4
           );
         } else if (hazard.growthState !== previousState && hazard.growthState === "active") {
           context.systems.threadPhysics.setFeedback(
-            `${hazard.label} is active. Its marked danger zone blocks moving thread.`,
+            `${hazard.label} is active. Its danger zone blocks thread; reroute or switch.`,
             "warning",
             4
           );
@@ -1782,7 +1788,6 @@
     constructor() {
       super("ScoreHudSystem");
       this.score = 0;
-      this.level = 1;
     }
 
     reset() {
@@ -1799,19 +1804,6 @@
       this.score = progress.completed * 1000 + Math.floor(remainingThread);
     }
 
-    render(ctx, context) {
-      if (!context.state.is(GameState.PLAYING)) {
-        return;
-      }
-      ctx.save();
-      ctx.fillStyle = GAME_CONFIG.TEXT_COLOR;
-      ctx.font = "600 18px 'Segoe UI', system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText(`LEVEL ${this.level}`, 28, 38);
-      ctx.textAlign = "right";
-      ctx.fillText(`SCORE ${this.score}`, GAME_CONFIG.BASE_WIDTH - 28, 38);
-      ctx.restore();
-    }
   }
 
   class AudioVisualEffectsSystem extends BaseSystem {
@@ -1857,6 +1849,11 @@
         levelObjective: document.getElementById("level-objective"),
         threadControlNote: document.getElementById("thread-control-note"),
         gameFeedback: document.getElementById("game-feedback"),
+        scoreValue: document.getElementById("score-value"),
+        bobbinCount: document.getElementById("bobbin-count"),
+        bobbinResourceList: document.getElementById("bobbin-resource-list"),
+        hazardStatus: document.getElementById("hazard-status"),
+        hazardStatusList: document.getElementById("hazard-status-list"),
         bobbinName: document.getElementById("bobbin-name"),
         bobbinDetail: document.getElementById("bobbin-detail"),
         bobbinMeter: document.getElementById("bobbin-meter"),
@@ -1882,6 +1879,11 @@
         !this.menu.levelObjective ||
         !this.menu.threadControlNote ||
         !this.menu.gameFeedback ||
+        !this.menu.scoreValue ||
+        !this.menu.bobbinCount ||
+        !this.menu.bobbinResourceList ||
+        !this.menu.hazardStatus ||
+        !this.menu.hazardStatusList ||
         !this.menu.bobbinName ||
         !this.menu.bobbinDetail ||
         !this.menu.bobbinMeter ||
@@ -1963,6 +1965,15 @@
       if (!button || (!this.menu.screen.contains(button) && !this.menu.playHud.contains(button))) {
         return;
       }
+      if (button.dataset.bobbinId) {
+        const bobbin = this.systems.bobbinArrays.bobbins.find(
+          (entry) => entry.id === button.dataset.bobbinId
+        );
+        if (bobbin) {
+          this._selectBobbin(bobbin);
+        }
+        return;
+      }
       if (button.dataset.level) {
         this._selectLevel(Number(button.dataset.level));
         return;
@@ -2022,7 +2033,6 @@
         return;
       }
       this.currentLevel = Number(levelNumber);
-      this.systems.scoreHud.level = this.currentLevel;
       this.systems.bobbinArrays.setLevel(this.currentLevel);
       this.systems.angledBumpers.setLevel(this.currentLevel);
       this.systems.seamObjectives.setLevel(this.currentLevel);
@@ -2089,9 +2099,12 @@
 
     _updateBobbinHud() {
       this._updatePatternHud();
+      this.menu.scoreValue.textContent = String(this.systems.scoreHud.score);
       this.menu.gameFeedback.textContent = this.systems.threadPhysics.feedbackMessage;
       this.menu.gameFeedback.dataset.tone = this.systems.threadPhysics.feedbackTone;
       const selected = this.systems.bobbinArrays.getSelectedBobbin();
+      this._updateBobbinResourceList();
+      this._updateHazardHud();
       const activateButton = this.menu.bobbinActivateButton;
       if (!selected) {
         this.menu.bobbinName.textContent = "No bobbin selected";
@@ -2135,6 +2148,111 @@
       activateButton.setAttribute("aria-pressed", String(selected.isActive));
     }
 
+    _updateBobbinResourceList() {
+      const bobbins = this.systems.bobbinArrays.bobbins;
+      const existing = new Map(
+        Array.from(this.menu.bobbinResourceList.querySelectorAll("button[data-bobbin-id]"))
+          .map((button) => [button.dataset.bobbinId, button])
+      );
+      this.menu.bobbinCount.textContent = `${bobbins.length} ${bobbins.length === 1 ? "SPOOL" : "SPOOLS"}`;
+
+      bobbins.forEach((bobbin) => {
+        let button = existing.get(bobbin.id);
+        if (!button) {
+          button = document.createElement("button");
+          button.type = "button";
+          button.className = "bobbin-supply";
+          button.dataset.bobbinId = bobbin.id;
+          button.setAttribute("aria-pressed", "false");
+
+          const label = document.createElement("span");
+          label.className = "bobbin-supply-label";
+          const value = document.createElement("span");
+          value.className = "bobbin-supply-value";
+          const meter = document.createElement("span");
+          meter.className = "bobbin-supply-meter";
+          const fill = document.createElement("span");
+          meter.append(fill);
+          button.append(label, value, meter);
+          this.menu.bobbinResourceList.append(button);
+        }
+
+        const thread = this.systems.threadPhysics.threads.get(bobbin.id);
+        const isDepleted = bobbin.remainingThread <= GEOMETRY_EPSILON;
+        const isLow = !isDepleted &&
+          bobbin.remainingThread <= bobbin.threadCapacity * LOW_THREAD_RATIO;
+        const isSelected = bobbin.id === this.systems.bobbinArrays.selectedBobbinId;
+        const status = thread && thread.isConnected
+          ? "ROUTED"
+          : (isDepleted ? "DEPLETED" : (isLow ? "LOW THREAD" : (bobbin.isActive ? "ACTIVE" : "READY")));
+        const compactStatus = thread && thread.isConnected
+          ? "ROUTED"
+          : (isDepleted ? "EMPTY" : (isLow ? "LOW" : (bobbin.isActive ? "ACTIVE" : "READY")));
+        button.classList.toggle("is-selected", isSelected);
+        button.dataset.level = isDepleted ? "empty" : (isLow ? "low" : "normal");
+        button.setAttribute("aria-pressed", String(isSelected));
+        const threadLength = formatThreadUnits(bobbin.threadLength);
+        const rebounds = thread ? thread.reboundCount : 0;
+        const supplyDescription =
+          `${formatThreadUnits(bobbin.remainingThread)} of ${bobbin.threadCapacity} thread remaining, ${status.toLowerCase()}. ` +
+          `Thread laid: ${threadLength}; rebounds: ${rebounds}.`;
+        button.setAttribute(
+          "aria-label",
+          `${bobbin.label}: ${supplyDescription}${isSelected ? " Selected." : ""}`
+        );
+        button.title = `${bobbin.label}. ${supplyDescription}`;
+        button.querySelector(".bobbin-supply-label").textContent = bobbin.label;
+        button.querySelector(".bobbin-supply-value").textContent =
+          `${formatThreadUnits(bobbin.remainingThread)}/${bobbin.threadCapacity} · ${compactStatus}`;
+        button.querySelector(".bobbin-supply-meter span").style.width =
+          `${bobbin.threadCapacity > 0
+            ? Math.max(0, Math.min(100, (bobbin.remainingThread / bobbin.threadCapacity) * 100))
+            : 0}%`;
+      });
+
+      existing.forEach((button, id) => {
+        if (!bobbins.some((bobbin) => bobbin.id === id)) {
+          button.remove();
+        }
+      });
+    }
+
+    _updateHazardHud() {
+      const hazards = this.systems.branchKnots.hazards;
+      const isLevelTwo = this.currentLevel === 2;
+      this.menu.hazardStatus.hidden = !isLevelTwo || hazards.length === 0;
+      if (!isLevelTwo) {
+        return;
+      }
+
+      const existing = new Map(
+        Array.from(this.menu.hazardStatusList.children)
+          .map((item) => [item.dataset.hazardId, item])
+      );
+      hazards.forEach((hazard) => {
+        let item = existing.get(hazard.id);
+        if (!item) {
+          item = document.createElement("span");
+          item.className = "hazard-status-item";
+          item.dataset.hazardId = hazard.id;
+          this.menu.hazardStatusList.append(item);
+        }
+        const stateLabels = {
+          dormant: "LATER",
+          growing: "GROWING",
+          warning: "WARNING",
+          active: "DANGER"
+        };
+        item.dataset.state = hazard.growthState;
+        item.textContent = `${hazard.label.replace(" Branch Knot", "").toUpperCase()} · ${stateLabels[hazard.growthState]}`;
+      });
+      existing.forEach((item, id) => {
+        if (!hazards.some((hazard) => hazard.id === id)) {
+          item.remove();
+        }
+      });
+    }
+
     _updatePatternHud() {
       const pattern = this.systems.seamObjectives;
       const progress = pattern.getProgress();
@@ -2158,26 +2276,31 @@
       bobbins.hoveredBobbinId = hovered ? hovered.id : null;
       this.canvas.style.cursor = hovered ? "pointer" : "crosshair";
 
-      if (pointer.justPressed) {
-        if (hovered) {
-          bobbins.selectedBobbinId = hovered.id;
-          const thread = this.systems.threadPhysics.threads.get(hovered.id);
-          const feedback = thread && thread.isConnected
-            ? `${hovered.label} already has a routed seam. Select another bobbin to continue.`
-            : (hovered.remainingThread <= GEOMETRY_EPSILON
-              ? `${hovered.label} is depleted. Select another bobbin to continue.`
-              : (hovered.isActive
-                ? `${hovered.label} selected. Its thread and supply are preserved.`
-                : `${hovered.label} selected. Activate it to guide thread.`));
-          this.systems.threadPhysics.setFeedback(
-            feedback,
-            hovered.remainingThread <= GEOMETRY_EPSILON && !(thread && thread.isConnected)
-              ? "warning"
-              : "info"
-          );
-          this._updateBobbinHud();
-        }
+      if (pointer.justPressed && hovered) {
+        this._selectBobbin(hovered);
       }
+    }
+
+    _selectBobbin(bobbin) {
+      if (!this.state.is(GameState.PLAYING) || !this.systems.bobbinArrays.bobbins.includes(bobbin)) {
+        return;
+      }
+      this.systems.bobbinArrays.selectedBobbinId = bobbin.id;
+      const thread = this.systems.threadPhysics.threads.get(bobbin.id);
+      const feedback = thread && thread.isConnected
+        ? `${bobbin.label} already has a routed seam. Select another bobbin to continue.`
+        : (bobbin.remainingThread <= GEOMETRY_EPSILON
+          ? `${bobbin.label} is depleted. Select another bobbin to continue.`
+          : (bobbin.isActive
+            ? `${bobbin.label} selected. Its thread and supply are preserved.`
+            : `${bobbin.label} selected. Activate it to guide thread.`));
+      this.systems.threadPhysics.setFeedback(
+        feedback,
+        bobbin.remainingThread <= GEOMETRY_EPSILON && !(thread && thread.isConnected)
+          ? "warning"
+          : "info"
+      );
+      this._updateBobbinHud();
     }
 
     _handleStateShortcuts() {
@@ -2293,17 +2416,20 @@
             system.update(dt, context);
           }
         });
-        if (
-          this.systems.threadPhysics.resourceChanged ||
-          this.systems.threadPhysics.connectionChanged ||
-          this.systems.threadPhysics.feedbackChanged
-        ) {
-          this._updateBobbinHud();
-        }
+        const previousScore = this.systems.scoreHud.score;
         this.systems.scoreHud.updateScore(
           this.systems.bobbinArrays.bobbins,
           this.systems.seamObjectives
         );
+        if (
+          this.systems.threadPhysics.resourceChanged ||
+          this.systems.threadPhysics.connectionChanged ||
+          this.systems.threadPhysics.feedbackChanged ||
+          this.systems.branchKnots.statusChanged ||
+          this.systems.scoreHud.score !== previousScore
+        ) {
+          this._updateBobbinHud();
+        }
         if (this.systems.seamObjectives.isComplete) {
           this._transitionTo(GameState.LEVEL_COMPLETE);
         } else {
