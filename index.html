@@ -18,6 +18,27 @@
       >
         A miniature bonsai garden terrace.
       </canvas>
+      <section id="play-hud" class="play-hud" aria-label="Garden bobbin controls" hidden>
+        <div class="play-hud-card">
+          <div class="play-hud-heading">
+            <div>
+              <p id="playing-level-label" class="play-hud-eyebrow">LEVEL 1 · GUIDED STARTER</p>
+              <h2 id="playing-title">CALM TERRACE</h2>
+            </div>
+            <button id="pause-game" class="hud-pause-button" type="button" data-action="pause-game">PAUSE <span aria-hidden="true">Ⅱ</span></button>
+          </div>
+          <div class="bobbin-resource-card" aria-live="polite">
+            <p class="play-hud-eyebrow">SELECTED BOBBIN</p>
+            <h3 id="bobbin-name">No bobbin selected</h3>
+            <p id="bobbin-detail" class="bobbin-detail">Click a bobbin on the terrace to inspect its thread.</p>
+            <div id="bobbin-meter" class="bobbin-meter" role="progressbar" aria-label="Remaining bobbin thread" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+              <span id="bobbin-meter-fill"></span>
+            </div>
+            <button id="bobbin-activate" class="bobbin-activate-button" type="button" data-action="toggle-bobbin" aria-pressed="false" disabled>ACTIVATE BOBBIN</button>
+          </div>
+          <p class="bobbin-rule">Seam routes must rebound off angled bumpers. A direct bobbin-to-seam line is not a solution.</p>
+        </div>
+      </section>
     </div>
 
     <section id="menu-screen" class="menu-screen" aria-label="Bonsai Bobbin menu">
@@ -97,16 +118,6 @@
           <div class="state-actions">
             <button id="instructions-back" class="menu-button menu-button-secondary" type="button" data-action="return-from-instructions">BACK</button>
             <button id="instructions-level-select" class="menu-button menu-button-primary" type="button" data-action="show-levels">CHOOSE A GARDEN <span class="button-arrow" aria-hidden="true">→</span></button>
-          </div>
-        </section>
-
-        <section id="playing-view" class="state-view playing-view" aria-labelledby="playing-title" hidden>
-          <p id="playing-level-label" class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> GARDEN 01</p>
-          <h2 id="playing-title">CALM TERRACE</h2>
-          <p class="state-description">This garden is ready for its puzzle. Threading, resources, and level objectives will be added in a future phase.</p>
-          <div class="state-actions">
-            <button id="pause-game" class="menu-button menu-button-primary" type="button" data-action="pause-game">PAUSE GARDEN <span aria-hidden="true">Ⅱ</span></button>
-            <button id="play-back-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
           </div>
         </section>
 

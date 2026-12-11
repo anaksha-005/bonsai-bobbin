@@ -44,14 +44,29 @@
     2: Object.freeze({ name: "Knot Challenge", subtitle: "Advanced Terrace" })
   });
 
+  const BOBBIN_LAYOUTS = Object.freeze({
+    1: [
+      { id: "calm-west", label: "Bobbin 01", x: 410, y: 556, capacity: 84, color: "#b86f54" },
+      { id: "calm-center", label: "Bobbin 02", x: 644, y: 566, capacity: 100, color: "#54877d" },
+      { id: "calm-east", label: "Bobbin 03", x: 876, y: 550, capacity: 76, color: "#c89b48" }
+    ],
+    2: [
+      { id: "knot-west", label: "Bobbin 01", x: 328, y: 564, capacity: 96, color: "#b86f54" },
+      { id: "knot-midwest", label: "Bobbin 02", x: 520, y: 572, capacity: 82, color: "#54877d" },
+      { id: "knot-mideast", label: "Bobbin 03", x: 752, y: 568, capacity: 112, color: "#c89b48" },
+      { id: "knot-east", label: "Bobbin 04", x: 958, y: 554, capacity: 88, color: "#718951" }
+    ]
+  });
+
   class StateManager {
-    constructor(initialState = GameState.MAIN_MENU) {
+    constructor(initialState = GameState.MAIN_MENU, onStateChange = () => {}) {
       if (!Object.values(GameState).includes(initialState)) {
         throw new Error(`Invalid game state: ${initialState}`);
       }
       this.current = initialState;
       this.previous = null;
       this.stateTime = 0;
+      this.onStateChange = onStateChange;
     }
 
     setState(nextState) {
@@ -61,15 +76,13 @@
       if (this.current === nextState) {
         return;
       }
-      if (!Object.values(GameState).includes(nextState)) {
-        throw new Error(`Invalid game state: ${nextState}`);
-      }
       if (!GAME_STATE_TRANSITIONS[this.current].includes(nextState)) {
         throw new Error(`Invalid game state transition: ${this.current} -> ${nextState}`);
       }
       this.previous = this.current;
       this.current = nextState;
       this.stateTime = 0;
+      this.onStateChange(nextState, this.previous);
     }
 
     is(state) {
@@ -154,6 +167,9 @@
     }
 
     _onPointerDown(event) {
+      if (event.button !== 0) {
+        return;
+      }
       const pos = this._toCanvasCoords(event.clientX, event.clientY);
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
@@ -216,11 +232,180 @@
   class BobbinArraySystem extends BaseSystem {
     constructor() {
       super("BobbinArraySystem");
+      this.level = 1;
       this.bobbins = [];
+      this.selectedBobbinId = null;
+      this.hoveredBobbinId = null;
     }
 
     reset() {
-      this.bobbins = [];
+      const layout = BOBBIN_LAYOUTS[this.level];
+      this.bobbins = layout.map((bobbin) => ({
+        id: bobbin.id,
+        label: bobbin.label,
+        position: { x: bobbin.x, y: bobbin.y },
+        radius: 29,
+        threadCapacity: bobbin.capacity,
+        remainingThread: bobbin.capacity,
+        isActive: false,
+        threadColor: bobbin.color,
+        connectedNodeIds: []
+      }));
+      this.selectedBobbinId = null;
+      this.hoveredBobbinId = null;
+    }
+
+    setLevel(level) {
+      if (!BOBBIN_LAYOUTS[level]) {
+        throw new Error(`No bobbin layout configured for level ${level}.`);
+      }
+      this.level = level;
+      this.reset();
+    }
+
+    findBobbinAt(x, y) {
+      return this.bobbins.find((bobbin) => {
+        const dx = x - bobbin.position.x;
+        const dy = y - bobbin.position.y;
+        return Math.hypot(dx, dy) <= bobbin.radius + 5;
+      }) || null;
+    }
+
+    getSelectedBobbin() {
+      return this.bobbins.find((bobbin) => bobbin.id === this.selectedBobbinId) || null;
+    }
+
+    toggleSelectedActivation() {
+      const bobbin = this.getSelectedBobbin();
+      if (!bobbin) {
+        return null;
+      }
+      bobbin.isActive = !bobbin.isActive;
+      return bobbin;
+    }
+
+    render(ctx, context) {
+      if (!context.state.is(GameState.PLAYING)) {
+        return;
+      }
+      this.bobbins.forEach((bobbin) => {
+        this._renderBobbin(
+          ctx,
+          bobbin,
+          bobbin.id === this.selectedBobbinId,
+          bobbin.id === this.hoveredBobbinId,
+          context.state.stateTime
+        );
+      });
+    }
+
+    _renderBobbin(ctx, bobbin, isSelected, isHovered, time) {
+      const { x, y } = bobbin.position;
+      const radius = bobbin.radius;
+      ctx.save();
+      ctx.translate(x, y);
+
+      if (isSelected || bobbin.isActive) {
+        const glow = ctx.createRadialGradient(0, 0, radius * 0.6, 0, 0, radius + 16);
+        glow.addColorStop(0, bobbin.isActive ? "rgba(142, 179, 111, 0.36)" : "rgba(235, 203, 119, 0.24)");
+        glow.addColorStop(1, "rgba(235, 203, 119, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "rgba(41, 38, 29, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(2, 8, radius + 2, radius * 0.84, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#58402a";
+      ctx.beginPath();
+      ctx.ellipse(0, 4, radius, radius * 0.94, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const wood = ctx.createRadialGradient(-radius * 0.36, -radius * 0.42, 2, 0, 0, radius);
+      wood.addColorStop(0, "#e4c990");
+      wood.addColorStop(0.55, "#bf9861");
+      wood.addColorStop(1, "#795436");
+      ctx.fillStyle = wood;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 230, 177, 0.64)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 2, Math.PI * 1.05, Math.PI * 1.88);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(83, 55, 33, 0.58)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 3, -Math.PI * 0.08, Math.PI * 0.77);
+      ctx.stroke();
+
+      ctx.fillStyle = "#694b32";
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.73, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ddc392";
+      ctx.beginPath();
+      ctx.arc(0, -1, radius * 0.67, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.lineWidth = 3;
+      [0.59, 0.49, 0.39, 0.29].forEach((scale, index) => {
+        ctx.strokeStyle = index % 2 === 0 ? bobbin.threadColor : "rgba(255, 244, 211, 0.9)";
+        ctx.beginPath();
+        ctx.arc(0, -1, radius * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      ctx.fillStyle = "#453728";
+      ctx.beginPath();
+      ctx.arc(0, -1, radius * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(240, 218, 172, 0.72)";
+      ctx.beginPath();
+      ctx.arc(-2, -3, radius * 0.075, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(255, 239, 177, 0.98)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (isHovered) {
+        ctx.strokeStyle = "rgba(255, 248, 218, 0.9)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (bobbin.isActive) {
+        const pulse = 0.75 + Math.sin(time * 4) * 0.16;
+        ctx.fillStyle = `rgba(157, 199, 121, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(radius * 0.68, -radius * 0.67, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(249, 246, 218, 0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = "rgba(30, 39, 31, 0.8)";
+      ctx.shadowBlur = 4;
+      ctx.fillStyle = "#f4ecd3";
+      ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(bobbin.label, 0, radius + 13);
+      ctx.restore();
     }
   }
 
@@ -331,11 +516,12 @@
       this.menu = {
         panel: document.querySelector(".menu-panel"),
         screen: document.getElementById("menu-screen"),
+        playHud: document.getElementById("play-hud"),
         screens: {
           [GameState.MAIN_MENU]: document.getElementById("main-menu-view"),
           [GameState.INSTRUCTIONS]: document.getElementById("instructions-view"),
           [GameState.LEVEL_SELECT]: document.getElementById("level-select-view"),
-          [GameState.PLAYING]: document.getElementById("playing-view"),
+          [GameState.PLAYING]: document.getElementById("play-hud"),
           [GameState.PAUSED]: document.getElementById("pause-view"),
           [GameState.LEVEL_COMPLETE]: document.getElementById("level-complete-view"),
           [GameState.GAME_OVER]: document.getElementById("game-over-view")
@@ -345,25 +531,36 @@
         firstLevel: document.querySelector(".level-choice"),
         playingLevelLabel: document.getElementById("playing-level-label"),
         playingTitle: document.getElementById("playing-title"),
+        bobbinName: document.getElementById("bobbin-name"),
+        bobbinDetail: document.getElementById("bobbin-detail"),
+        bobbinMeter: document.getElementById("bobbin-meter"),
+        bobbinMeterFill: document.getElementById("bobbin-meter-fill"),
+        bobbinActivateButton: document.getElementById("bobbin-activate"),
         pauseButton: document.getElementById("pause-game"),
         resumeButton: document.getElementById("resume-game")
       };
       if (
         !this.menu.panel ||
         !this.menu.screen ||
+        !this.menu.playHud ||
         Object.values(this.menu.screens).some((screen) => !screen) ||
         !this.menu.startButton ||
         !this.menu.instructionsBack ||
         !this.menu.firstLevel ||
         !this.menu.playingLevelLabel ||
         !this.menu.playingTitle ||
+        !this.menu.bobbinName ||
+        !this.menu.bobbinDetail ||
+        !this.menu.bobbinMeter ||
+        !this.menu.bobbinMeterFill ||
+        !this.menu.bobbinActivateButton ||
         !this.menu.pauseButton ||
         !this.menu.resumeButton
       ) {
         throw new Error("One or more game menu elements are missing.");
       }
 
-      this.state = new StateManager(GameState.MAIN_MENU);
+      this.state = new StateManager(GameState.MAIN_MENU, () => this._syncMenuToState());
       this.currentLevel = null;
       this.input = new InputManager(this.canvas);
       this.systems = {
@@ -385,6 +582,7 @@
       this._onResize = this._onResize.bind(this);
       this._loop = this._loop.bind(this);
       this._onMenuClick = this._onMenuClick.bind(this);
+      this._updateBobbinInteraction = this._updateBobbinInteraction.bind(this);
       this._menuControlsBound = false;
     }
 
@@ -410,6 +608,7 @@
         return;
       }
       this.menu.screen.addEventListener("click", this._onMenuClick);
+      this.menu.playHud.addEventListener("click", this._onMenuClick);
       this._menuControlsBound = true;
     }
 
@@ -418,12 +617,13 @@
         return;
       }
       this.menu.screen.removeEventListener("click", this._onMenuClick);
+      this.menu.playHud.removeEventListener("click", this._onMenuClick);
       this._menuControlsBound = false;
     }
 
     _onMenuClick(event) {
       const button = event.target.closest("button");
-      if (!button || !this.menu.screen.contains(button)) {
+      if (!button || (!this.menu.screen.contains(button) && !this.menu.playHud.contains(button))) {
         return;
       }
       if (button.dataset.level) {
@@ -441,7 +641,12 @@
         "restart-game": () => this._restartLevel(),
         "choose-levels": () => this._transitionTo(GameState.LEVEL_SELECT),
         "restart-complete": () => this._restartLevel(),
-        "restart-game-over": () => this._restartLevel()
+        "restart-game-over": () => this._restartLevel(),
+        "toggle-bobbin": () => {
+          if (this.systems.bobbinArrays.toggleSelectedActivation()) {
+            this._updateBobbinHud();
+          }
+        }
       };
       const action = actions[button.dataset.action];
       if (action) {
@@ -469,6 +674,7 @@
       }
       this.currentLevel = Number(levelNumber);
       this.systems.scoreHud.level = this.currentLevel;
+      this.systems.bobbinArrays.setLevel(this.currentLevel);
       this.resetAllSystems();
       this._transitionTo(GameState.PLAYING);
     }
@@ -484,7 +690,6 @@
 
     _transitionTo(nextState) {
       this.state.setState(nextState);
-      this._syncMenuToState();
     }
 
     _syncMenuToState() {
@@ -495,6 +700,7 @@
       Object.entries(this.menu.screens).forEach(([state, screen]) => {
         screen.hidden = state !== this.state.current;
       });
+      this.menu.screen.hidden = this.state.is(GameState.PLAYING);
       this.menu.panel.classList.toggle("state-mode", !this.state.is(GameState.MAIN_MENU));
 
       if (this.currentLevel && LEVELS[this.currentLevel]) {
@@ -502,6 +708,7 @@
         this.menu.playingLevelLabel.textContent = `LEVEL ${this.currentLevel}  ·  ${level.subtitle.toUpperCase()}`;
         this.menu.playingTitle.textContent = level.name.toUpperCase();
       }
+      this._updateBobbinHud();
 
       const focusTargets = {
         [GameState.MAIN_MENU]: this.menu.startButton,
@@ -517,6 +724,48 @@
         throw new Error(`No focus target registered for state: ${this.state.current}`);
       }
       focusTarget.focus();
+    }
+
+    _updateBobbinHud() {
+      const selected = this.systems.bobbinArrays.getSelectedBobbin();
+      const activateButton = this.menu.bobbinActivateButton;
+      if (!selected) {
+        this.menu.bobbinName.textContent = "No bobbin selected";
+        this.menu.bobbinDetail.textContent = "Click a bobbin on the terrace to inspect its thread.";
+        this.menu.bobbinMeter.hidden = true;
+        activateButton.disabled = true;
+        activateButton.textContent = "ACTIVATE BOBBIN";
+        activateButton.setAttribute("aria-pressed", "false");
+        return;
+      }
+
+      this.menu.bobbinName.textContent = `${selected.label} · ${selected.isActive ? "ACTIVE" : "READY"}`;
+      this.menu.bobbinDetail.textContent = `Thread remaining: ${selected.remainingThread} / ${selected.threadCapacity}`;
+      this.menu.bobbinMeter.hidden = false;
+      this.menu.bobbinMeter.setAttribute("aria-valuemax", String(selected.threadCapacity));
+      this.menu.bobbinMeter.setAttribute("aria-valuenow", String(selected.remainingThread));
+      this.menu.bobbinMeterFill.style.width = `${(selected.remainingThread / selected.threadCapacity) * 100}%`;
+      activateButton.disabled = false;
+      activateButton.textContent = selected.isActive ? "DEACTIVATE BOBBIN" : "ACTIVATE BOBBIN";
+      activateButton.setAttribute("aria-pressed", String(selected.isActive));
+    }
+
+    _updateBobbinInteraction() {
+      if (!this.state.is(GameState.PLAYING)) {
+        this.canvas.style.cursor = "crosshair";
+        return;
+      }
+
+      const bobbins = this.systems.bobbinArrays;
+      const pointer = this.input.pointer;
+      const hovered = bobbins.findBobbinAt(pointer.x, pointer.y);
+      bobbins.hoveredBobbinId = hovered ? hovered.id : null;
+      this.canvas.style.cursor = hovered ? "pointer" : "crosshair";
+
+      if (pointer.justPressed) {
+        bobbins.selectedBobbinId = hovered ? hovered.id : null;
+        this._updateBobbinHud();
+      }
     }
 
     _handleStateShortcuts() {
@@ -618,6 +867,7 @@
     update(dt) {
       this.state.update(dt);
       this._handleStateShortcuts();
+      this._updateBobbinInteraction();
 
       const context = {
         state: this.state,
@@ -1066,7 +1316,6 @@
       ctx.fillText("MOSS  •  STONE  •  STILLNESS", 1237, 680);
       ctx.restore();
     }
-
   }
 
   window.addEventListener("DOMContentLoaded", () => {
