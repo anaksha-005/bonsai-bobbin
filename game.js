@@ -73,7 +73,7 @@
       subtitle: "Advanced Terrace",
       environment: "knot-terrace",
       objective: "Connect all three Knot Blossom nodes using angled bumper rebounds.",
-      guidance: "Plan each route carefully and conserve the thread in each bobbin as you link the marked nodes.",
+      guidance: "Four bobbins have separate supplies. Switching preserves each laid path and spool; use a new bobbin to continue.",
       terraces: [
         {
           points: [[38, 440], [226, 398], [414, 438], [414, 478], [226, 520], [38, 480]],
@@ -453,6 +453,14 @@
     _renderBobbin(ctx, bobbin, isSelected, isHovered, time) {
       const { x, y } = bobbin.position;
       const radius = bobbin.radius;
+      const isDepleted = bobbin.remainingThread <= GEOMETRY_EPSILON;
+      const isRouted = bobbin.connectedNodeIds.length > 0;
+      const status = isRouted
+        ? "ROUTED"
+        : (isDepleted ? "EMPTY" : (bobbin.isActive ? "ACTIVE" : "READY"));
+      const statusColor = isRouted
+        ? "#9dc984"
+        : (isDepleted ? "#e28b73" : (bobbin.isActive ? "#a5d080" : "#b9b49b"));
       ctx.save();
       ctx.translate(x, y);
 
@@ -471,6 +479,7 @@
       ctx.ellipse(2, 8, radius + 2, radius * 0.84, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.globalAlpha = isDepleted ? 0.5 : 1;
       ctx.fillStyle = "#58402a";
       ctx.beginPath();
       ctx.ellipse(0, 4, radius, radius * 0.94, 0, 0, Math.PI * 2);
@@ -522,6 +531,7 @@
       ctx.arc(-2, -3, radius * 0.075, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.globalAlpha = 1;
       if (isSelected) {
         ctx.strokeStyle = "rgba(255, 239, 177, 0.98)";
         ctx.lineWidth = 2.5;
@@ -538,16 +548,16 @@
         ctx.setLineDash([]);
       }
 
-      if (bobbin.isActive) {
-        const pulse = 0.75 + Math.sin(time * 4) * 0.16;
-        ctx.fillStyle = `rgba(157, 199, 121, ${pulse})`;
-        ctx.beginPath();
-        ctx.arc(radius * 0.68, -radius * 0.67, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(249, 246, 218, 0.9)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
+      const indicatorAlpha = bobbin.isActive ? 0.75 + Math.sin(time * 4) * 0.16 : 1;
+      ctx.fillStyle = statusColor;
+      ctx.globalAlpha = indicatorAlpha;
+      ctx.beginPath();
+      ctx.arc(radius * 0.68, -radius * 0.67, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(249, 246, 218, 0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
       ctx.shadowColor = "rgba(30, 39, 31, 0.8)";
       ctx.shadowBlur = 4;
@@ -556,6 +566,33 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.fillText(bobbin.label, 0, radius + 13);
+
+      const resourceY = radius + 27;
+      const resourcePercent = bobbin.threadCapacity > 0
+        ? Math.max(0, Math.min(1, bobbin.remainingThread / bobbin.threadCapacity))
+        : 0;
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(27, 35, 29, 0.78)";
+      ctx.fillRect(-44, resourceY, 88, 17);
+      ctx.strokeStyle = isSelected ? "rgba(255, 239, 177, 0.85)" : `${statusColor}88`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-44, resourceY, 88, 17);
+      ctx.fillStyle = statusColor;
+      ctx.font = "700 7px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(status, -39, resourceY + 6.5);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#f4ecd3";
+      ctx.fillText(
+        `${formatThreadUnits(bobbin.remainingThread)}/${bobbin.threadCapacity}`,
+        39,
+        resourceY + 6.5
+      );
+      ctx.fillStyle = "rgba(235, 230, 205, 0.3)";
+      ctx.fillRect(-39, resourceY + 12, 78, 2);
+      ctx.fillStyle = statusColor;
+      ctx.fillRect(-39, resourceY + 12, 78 * resourcePercent, 2);
       ctx.restore();
     }
   }
@@ -839,6 +876,13 @@
       thread.remainingLength = bobbin.remainingThread;
       if (thread.isConnected) {
         thread.isActive = false;
+      } else if (bobbin.remainingThread <= GEOMETRY_EPSILON) {
+        bobbin.isActive = false;
+        thread.isActive = false;
+        this.setFeedback(
+          `${bobbin.label} spool empty. Select another bobbin to continue.`,
+          "warning"
+        );
       }
       this._recordPoint(thread, thread.tip);
       this.resourceChanged =
@@ -1691,9 +1735,19 @@
       if (pointer.justPressed) {
         if (hovered) {
           bobbins.selectedBobbinId = hovered.id;
+          const thread = this.systems.threadPhysics.threads.get(hovered.id);
+          const feedback = thread && thread.isConnected
+            ? `${hovered.label} already has a routed seam. Select another bobbin to continue.`
+            : (hovered.remainingThread <= GEOMETRY_EPSILON
+              ? `${hovered.label} is depleted. Select another bobbin to continue.`
+              : (hovered.isActive
+                ? `${hovered.label} selected. Its thread and supply are preserved.`
+                : `${hovered.label} selected. Activate it to guide thread.`));
           this.systems.threadPhysics.setFeedback(
-            `${hovered.label} selected. Activate it to guide thread.`,
-            "info"
+            feedback,
+            hovered.remainingThread <= GEOMETRY_EPSILON && !(thread && thread.isConnected)
+              ? "warning"
+              : "info"
           );
           this._updateBobbinHud();
         }
