@@ -14,7 +14,7 @@
         width="1280"
         height="720"
         role="img"
-        aria-label="A softly lit miniature bonsai terrace with layered stone platforms, sculpted trees, stepping stones, and lanterns."
+        aria-label="A softly lit bonsai terrace with bobbins, angled bumper rails, and seam targets."
       >
         A miniature bonsai garden terrace.
       </canvas>
@@ -36,8 +36,8 @@
             </div>
             <button id="bobbin-activate" class="bobbin-activate-button" type="button" data-action="toggle-bobbin" aria-pressed="false" disabled>ACTIVATE BOBBIN</button>
           </div>
-          <p class="thread-control-note">Hold and drag on the terrace, or use the arrow keys to guide the loose end.</p>
-          <p class="bobbin-rule">Seam routes must rebound off angled bumpers; direct bobbin-to-seam lines are not valid. Bumper collision checks arrive in Phase 7.</p>
+          <p class="thread-control-note">Hold and drag on the terrace, or use the arrow keys to guide the loose end. Touch bumpers to rebound.</p>
+          <p class="bobbin-rule">Seams connect only after a bumper rebound. Direct bobbin-to-seam routes are blocked.</p>
         </div>
       </section>
     </div>
@@ -115,7 +115,7 @@
             <strong>The objective</strong>
             <span>Guide thread through each miniature garden, discovering a route that completes its pattern while making thoughtful use of your supply.</span>
           </p>
-          <p class="instructions-note">Thread movement is a preview. Seam targets and angled-bumper collision rules are not implemented yet.</p>
+          <p class="instructions-note">Guide thread through the angled bumpers. Seam targets accept a thread only after it has rebounded from a bumper.</p>
           <div class="state-actions">
             <button id="instructions-back" class="menu-button menu-button-secondary" type="button" data-action="return-from-instructions">BACK</button>
             <button id="instructions-level-select" class="menu-button menu-button-primary" type="button" data-action="show-levels">CHOOSE A GARDEN <span class="button-arrow" aria-hidden="true">→</span></button>

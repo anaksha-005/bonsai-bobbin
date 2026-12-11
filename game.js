@@ -58,11 +58,86 @@
     ]
   });
 
+  const BUMPER_LAYOUTS = Object.freeze({
+    1: [
+      { id: "calm-west-rail", start: { x: 510, y: 493 }, end: { x: 582, y: 541 } },
+      { id: "calm-center-rail", start: { x: 610, y: 519 }, end: { x: 681, y: 465 } },
+      { id: "calm-east-rail", start: { x: 762, y: 515 }, end: { x: 832, y: 466 } }
+    ],
+    2: [
+      { id: "knot-west-rail", start: { x: 390, y: 510 }, end: { x: 465, y: 458 } },
+      { id: "knot-midwest-rail", start: { x: 560, y: 516 }, end: { x: 633, y: 462 } },
+      { id: "knot-mideast-rail", start: { x: 694, y: 466 }, end: { x: 765, y: 518 } },
+      { id: "knot-east-rail", start: { x: 839, y: 512 }, end: { x: 912, y: 459 } }
+    ]
+  });
+
+  const SEAM_TARGET_LAYOUTS = Object.freeze({
+    1: [
+      { id: "calm-seam-01", label: "SEAM 01", x: 700, y: 500 },
+      { id: "calm-seam-02", label: "SEAM 02", x: 864, y: 463 }
+    ],
+    2: [
+      { id: "knot-seam-01", label: "SEAM 01", x: 505, y: 451 },
+      { id: "knot-seam-02", label: "SEAM 02", x: 712, y: 440 },
+      { id: "knot-seam-03", label: "SEAM 03", x: 944, y: 435 }
+    ]
+  });
+
   const THREAD_MOVE_SPEED = 260;
   const THREAD_POINT_SPACING = 8;
+  const THREAD_COLLISION_RADIUS = 2.5;
+  const COLLISION_EPSILON = 0.6;
+  const MAX_COLLISIONS_PER_STEP = 4;
+  const GEOMETRY_EPSILON = 0.0001;
+
+  function dotProduct(a, b) {
+    return a.x * b.x + a.y * b.y;
+  }
 
   function formatThreadUnits(value) {
     return String(Math.floor(value + 0.0001));
+  }
+
+  function findCircleEntry(start, movement, center, radius) {
+    const movementLengthSquared = dotProduct(movement, movement);
+    if (movementLengthSquared <= GEOMETRY_EPSILON * GEOMETRY_EPSILON) {
+      return null;
+    }
+
+    const offset = { x: start.x - center.x, y: start.y - center.y };
+    const offsetLength = Math.hypot(offset.x, offset.y);
+    const constant = dotProduct(offset, offset) - radius * radius;
+    if (constant <= GEOMETRY_EPSILON) {
+      const normal = offsetLength > GEOMETRY_EPSILON
+        ? { x: offset.x / offsetLength, y: offset.y / offsetLength }
+        : { x: -movement.x / Math.sqrt(movementLengthSquared), y: -movement.y / Math.sqrt(movementLengthSquared) };
+      return dotProduct(movement, normal) < -GEOMETRY_EPSILON
+        ? { time: 0, point: { ...start }, normal }
+        : null;
+    }
+
+    const linear = 2 * dotProduct(offset, movement);
+    const discriminant = linear * linear - 4 * movementLengthSquared * constant;
+    if (discriminant < 0) {
+      return null;
+    }
+
+    const time = (-linear - Math.sqrt(discriminant)) / (2 * movementLengthSquared);
+    if (time <= GEOMETRY_EPSILON || time > 1) {
+      return null;
+    }
+    const point = {
+      x: start.x + movement.x * time,
+      y: start.y + movement.y * time
+    };
+    const normal = {
+      x: (point.x - center.x) / radius,
+      y: (point.y - center.y) / radius
+    };
+    return dotProduct(movement, normal) < -GEOMETRY_EPSILON
+      ? { time, point, normal }
+      : null;
   }
 
   class StateManager {
@@ -110,6 +185,8 @@
         x: GAME_CONFIG.BASE_WIDTH * 0.5,
         y: GAME_CONFIG.BASE_HEIGHT * 0.5,
         isDown: false,
+        dragX: 0,
+        dragY: 0,
         justPressed: false,
         justReleased: false
       };
@@ -181,17 +258,27 @@
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
       this.pointer.isDown = true;
+      this.pointer.dragX = 0;
+      this.pointer.dragY = 0;
       this.pointer.justPressed = true;
     }
 
     _onPointerMove(event) {
       const pos = this._toCanvasCoords(event.clientX, event.clientY);
+      if (this.pointer.isDown) {
+        this.pointer.dragX += pos.x - this.pointer.x;
+        this.pointer.dragY += pos.y - this.pointer.y;
+      }
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
     }
 
     _onPointerUp(event) {
       const pos = this._toCanvasCoords(event.clientX, event.clientY);
+      if (this.pointer.isDown) {
+        this.pointer.dragX += pos.x - this.pointer.x;
+        this.pointer.dragY += pos.y - this.pointer.y;
+      }
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
       if (this.pointer.isDown) {
@@ -204,6 +291,8 @@
       this.keysDown.clear();
       this.keysPressed.clear();
       this.pointer.isDown = false;
+      this.pointer.dragX = 0;
+      this.pointer.dragY = 0;
       this.pointer.justPressed = false;
       this.pointer.justReleased = false;
     }
@@ -467,11 +556,13 @@
       super("ThreadPhysicsSystem");
       this.threads = new Map();
       this.resourceChanged = false;
+      this.connectionChanged = false;
     }
 
     reset() {
       this.threads.clear();
       this.resourceChanged = false;
+      this.connectionChanged = false;
     }
 
     activateBobbin(bobbin) {
@@ -502,7 +593,12 @@
           remainingLength: bobbin.remainingThread,
           capacity: bobbin.threadCapacity,
           threadColor: bobbin.threadColor,
-          isActive: bobbin.isActive
+          isActive: bobbin.isActive,
+          reboundCount: 0,
+          reboundBumperIds: [],
+          targetId: null,
+          isConnected: false,
+          blockedTargetId: null
         };
         this.threads.set(bobbin.id, thread);
       }
@@ -511,29 +607,40 @@
 
     update(dt, context) {
       this.resourceChanged = false;
+      this.connectionChanged = false;
       if (!context.state.is(GameState.PLAYING)) {
         return;
       }
 
+      const pointer = context.input.pointer;
       const bobbin = context.systems.bobbinArrays.getSelectedBobbin();
       if (!bobbin || !bobbin.isActive) {
+        pointer.dragX = 0;
+        pointer.dragY = 0;
         return;
       }
 
       const thread = this._getOrCreateThread(bobbin);
+      if (thread.isConnected) {
+        pointer.dragX = 0;
+        pointer.dragY = 0;
+        return;
+      }
       thread.isActive = true;
       context.systems.threadResources.bindBobbin(bobbin);
 
-      const input = context.input;
-      const pointer = input.pointer;
-      let target = null;
-      if (pointer.isDown) {
-        target = {
-          x: Math.max(8, Math.min(GAME_CONFIG.BASE_WIDTH - 8, pointer.x)),
-          y: Math.max(8, Math.min(GAME_CONFIG.BASE_HEIGHT - 8, pointer.y))
+      const dragDistance = Math.hypot(pointer.dragX, pointer.dragY);
+      let movement = null;
+      if (dragDistance > GEOMETRY_EPSILON) {
+        const distance = Math.min(dragDistance, THREAD_MOVE_SPEED * dt);
+        movement = {
+          x: pointer.dragX / dragDistance * distance,
+          y: pointer.dragY / dragDistance * distance
         };
+        pointer.dragX -= movement.x;
+        pointer.dragY -= movement.y;
       } else {
-        const keys = input.keysDown;
+        const keys = context.input.keysDown;
         let dx = Number(keys.has("ArrowRight") || keys.has("KeyD"))
           - Number(keys.has("ArrowLeft") || keys.has("KeyA"));
         let dy = Number(keys.has("ArrowDown") || keys.has("KeyS"))
@@ -542,47 +649,121 @@
         if (directionLength > 0) {
           dx /= directionLength;
           dy /= directionLength;
-          target = {
-            x: thread.tip.x + dx * THREAD_MOVE_SPEED * dt,
-            y: thread.tip.y + dy * THREAD_MOVE_SPEED * dt
+          movement = {
+            x: dx * THREAD_MOVE_SPEED * dt,
+            y: dy * THREAD_MOVE_SPEED * dt
           };
         }
       }
 
-      if (!target) {
+      if (movement) {
+        this._advanceThread(thread, bobbin, movement, context);
+      }
+    }
+
+    _advanceThread(thread, bobbin, movement, context) {
+      const requestedLength = Math.hypot(movement.x, movement.y);
+      const movementLength = Math.min(requestedLength, bobbin.remainingThread);
+      if (movementLength <= GEOMETRY_EPSILON) {
         return;
       }
 
-      const dx = target.x - thread.tip.x;
-      const dy = target.y - thread.tip.y;
-      const distance = Math.hypot(dx, dy);
-      if (distance < 0.01) {
-        return;
-      }
-
-      const requestedLength = Math.min(distance, THREAD_MOVE_SPEED * dt);
+      const scale = movementLength / requestedLength;
+      let remaining = { x: movement.x * scale, y: movement.y * scale };
+      let position = { ...thread.tip };
+      let travelledLength = 0;
+      let collisionCount = 0;
       const previousRemaining = bobbin.remainingThread;
-      const consumed = context.systems.threadResources.consume(bobbin, requestedLength);
-      if (consumed === 0) {
-        return;
+      const bumperSystem = context.systems.angledBumpers;
+      const targetSystem = context.systems.seamObjectives;
+
+      while (Math.hypot(remaining.x, remaining.y) > GEOMETRY_EPSILON) {
+        const bumperHit = bumperSystem.findEarliestCollision(position, remaining);
+        const targetHit = targetSystem.findEarliestHit(position, remaining);
+        const remainingLength = Math.hypot(remaining.x, remaining.y);
+
+        if (targetHit && (!bumperHit || targetHit.time < bumperHit.time)) {
+          const hitDistance = remainingLength * targetHit.time;
+          position = {
+            x: position.x + remaining.x / remainingLength * hitDistance,
+            y: position.y + remaining.y / remainingLength * hitDistance
+          };
+          travelledLength += hitDistance;
+          this._recordPoint(thread, position, true);
+          thread.blockedTargetId = targetHit.target.id;
+          if (targetSystem.connectTarget(targetHit.target, thread)) {
+            thread.targetId = targetHit.target.id;
+            thread.isConnected = true;
+            thread.isActive = false;
+            bobbin.isActive = false;
+            if (!bobbin.connectedNodeIds.includes(targetHit.target.id)) {
+              bobbin.connectedNodeIds.push(targetHit.target.id);
+            }
+            this.connectionChanged = true;
+          }
+          targetHit.target.flashTime = thread.reboundCount > 0 ? 0.55 : 0.4;
+          remaining = { x: 0, y: 0 };
+          break;
+        }
+
+        if (bumperHit) {
+          const hitDistance = remainingLength * bumperHit.time;
+          position = {
+            x: position.x + remaining.x / remainingLength * hitDistance,
+            y: position.y + remaining.y / remainingLength * hitDistance
+          };
+          travelledLength += hitDistance;
+          this._recordPoint(thread, position, true);
+          thread.reboundCount += 1;
+          thread.reboundBumperIds.push(bumperHit.bumper.id);
+          bumperSystem.recordImpact(bumperHit.bumper, position);
+
+          const residualScale = 1 - bumperHit.time;
+          const residual = {
+            x: remaining.x * residualScale,
+            y: remaining.y * residualScale
+          };
+          const normalDot = dotProduct(residual, bumperHit.normal);
+          remaining = {
+            x: residual.x - 2 * normalDot * bumperHit.normal.x,
+            y: residual.y - 2 * normalDot * bumperHit.normal.y
+          };
+          position.x += bumperHit.normal.x * COLLISION_EPSILON;
+          position.y += bumperHit.normal.y * COLLISION_EPSILON;
+
+          collisionCount += 1;
+          if (collisionCount >= MAX_COLLISIONS_PER_STEP) {
+            remaining = { x: 0, y: 0 };
+          }
+          continue;
+        }
+
+        position.x += remaining.x;
+        position.y += remaining.y;
+        travelledLength += remainingLength;
+        remaining = { x: 0, y: 0 };
       }
 
-      thread.tip = {
-        x: thread.tip.x + dx / distance * consumed,
-        y: thread.tip.y + dy / distance * consumed
-      };
+      const consumed = context.systems.threadResources.consume(bobbin, travelledLength);
+      thread.tip = position;
       thread.length = bobbin.threadLength;
       thread.remainingLength = bobbin.remainingThread;
-
-      const lastPoint = thread.points[thread.points.length - 1];
-      if (
-        Math.hypot(thread.tip.x - lastPoint.x, thread.tip.y - lastPoint.y) >= THREAD_POINT_SPACING ||
-        bobbin.remainingThread === 0
-      ) {
-        thread.points.push({ ...thread.tip });
+      if (thread.isConnected) {
+        thread.isActive = false;
       }
+      this._recordPoint(thread, thread.tip);
       this.resourceChanged =
         Math.floor(previousRemaining + 0.0001) !== Math.floor(bobbin.remainingThread + 0.0001);
+      if (consumed === 0 && travelledLength > 0) {
+        throw new Error("Thread movement exceeded the bobbin's remaining supply.");
+      }
+    }
+
+    _recordPoint(thread, point, force = false) {
+      const lastPoint = thread.points[thread.points.length - 1];
+      if (force || Math.hypot(point.x - lastPoint.x, point.y - lastPoint.y) >= THREAD_POINT_SPACING) {
+        thread.points.push({ ...point, isContact: force });
+      }
     }
 
     render(ctx, context) {
@@ -614,6 +795,10 @@
       ctx.moveTo(route[0].x, route[0].y);
       for (let index = 1; index < route.length - 1; index += 1) {
         const point = route[index];
+        if (point.isContact) {
+          ctx.lineTo(point.x, point.y);
+          continue;
+        }
         const next = route[index + 1];
         ctx.quadraticCurveTo(
           point.x,
@@ -685,22 +870,297 @@
   class AngledBumperCollisionSystem extends BaseSystem {
     constructor() {
       super("AngledBumperCollisionSystem");
+      this.level = 1;
       this.bumpers = [];
     }
 
+    setLevel(level) {
+      if (!BUMPER_LAYOUTS[level]) {
+        throw new Error(`No bumper layout configured for level ${level}.`);
+      }
+      this.level = level;
+      this.reset();
+    }
+
     reset() {
-      this.bumpers = [];
+      this.bumpers = BUMPER_LAYOUTS[this.level].map((layout) => {
+        const dx = layout.end.x - layout.start.x;
+        const dy = layout.end.y - layout.start.y;
+        const length = Math.hypot(dx, dy);
+        const tangent = { x: dx / length, y: dy / length };
+        return {
+          ...layout,
+          tangent,
+          normal: { x: -tangent.y, y: tangent.x },
+          length,
+          thickness: 16,
+          flashTime: 0,
+          impactCount: 0,
+          lastContact: null
+        };
+      });
+    }
+
+    update(dt) {
+      this.bumpers.forEach((bumper) => {
+        bumper.flashTime = Math.max(0, bumper.flashTime - dt);
+      });
+    }
+
+    findEarliestCollision(start, movement) {
+      let earliestHit = null;
+      this.bumpers.forEach((bumper) => {
+        const hit = this._findCapsuleHit(start, movement, bumper);
+        if (hit && (!earliestHit || hit.time < earliestHit.time)) {
+          earliestHit = { ...hit, bumper };
+        }
+      });
+      return earliestHit;
+    }
+
+    _findCapsuleHit(start, movement, bumper) {
+      const radius = bumper.thickness * 0.5 + THREAD_COLLISION_RADIUS;
+      const relativeStart = {
+        x: start.x - bumper.start.x,
+        y: start.y - bumper.start.y
+      };
+      const distanceFromAxis = dotProduct(relativeStart, bumper.normal);
+      const speedAcrossAxis = dotProduct(movement, bumper.normal);
+      let earliestHit = null;
+
+      if (Math.abs(speedAcrossAxis) > GEOMETRY_EPSILON) {
+        [-1, 1].forEach((side) => {
+          const time = (side * radius - distanceFromAxis) / speedAcrossAxis;
+          if (time <= GEOMETRY_EPSILON || time > 1) {
+            return;
+          }
+          const point = {
+            x: start.x + movement.x * time,
+            y: start.y + movement.y * time
+          };
+          const along = dotProduct(
+            { x: point.x - bumper.start.x, y: point.y - bumper.start.y },
+            bumper.tangent
+          );
+          const normal = {
+            x: bumper.normal.x * side,
+            y: bumper.normal.y * side
+          };
+          if (
+            along < 0 ||
+            along > bumper.length ||
+            dotProduct(movement, normal) >= -GEOMETRY_EPSILON
+          ) {
+            return;
+          }
+          if (!earliestHit || time < earliestHit.time) {
+            earliestHit = { time, point, normal };
+          }
+        });
+      }
+
+      [bumper.start, bumper.end].forEach((endpoint) => {
+        const hit = findCircleEntry(start, movement, endpoint, radius);
+        if (hit && (!earliestHit || hit.time < earliestHit.time)) {
+          earliestHit = hit;
+        }
+      });
+
+      return earliestHit;
+    }
+
+    recordImpact(bumper, point) {
+      bumper.flashTime = 0.42;
+      bumper.impactCount += 1;
+      bumper.lastContact = { ...point };
+    }
+
+    render(ctx, context) {
+      if (!context.state.is(GameState.PLAYING)) {
+        return;
+      }
+      this.bumpers.forEach((bumper) => this._renderBumper(ctx, bumper));
+    }
+
+    _renderBumper(ctx, bumper) {
+      const { start, end, normal } = bumper;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      ctx.shadowColor = "rgba(39, 31, 22, 0.42)";
+      ctx.shadowBlur = 9;
+      ctx.shadowOffsetY = 5;
+      ctx.strokeStyle = "#5b4630";
+      ctx.lineWidth = bumper.thickness + 5;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+
+      const wood = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
+      wood.addColorStop(0, "#715238");
+      wood.addColorStop(0.5, "#b18a57");
+      wood.addColorStop(1, "#79563a");
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1;
+      ctx.strokeStyle = wood;
+      ctx.lineWidth = bumper.thickness;
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = "rgba(243, 218, 163, 0.78)";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(start.x - normal.x * 3, start.y - normal.y * 3);
+      ctx.lineTo(end.x - normal.x * 3, end.y - normal.y * 3);
+      ctx.stroke();
+
+      [0.18, 0.82].forEach((position) => {
+        const boltX = start.x + (end.x - start.x) * position;
+        const boltY = start.y + (end.y - start.y) * position;
+        ctx.fillStyle = "#4e3926";
+        ctx.beginPath();
+        ctx.arc(boltX, boltY, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 227, 172, 0.74)";
+        ctx.beginPath();
+        ctx.arc(boltX - 0.7, boltY - 0.8, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (bumper.flashTime > 0) {
+        const intensity = bumper.flashTime / 0.42;
+        ctx.globalAlpha = intensity;
+        ctx.shadowColor = "rgba(255, 228, 143, 0.95)";
+        ctx.shadowBlur = 16;
+        ctx.strokeStyle = "#ffe6a2";
+        ctx.lineWidth = bumper.thickness + 8;
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        if (bumper.lastContact) {
+          ctx.fillStyle = "#fff4c9";
+          ctx.beginPath();
+          ctx.arc(bumper.lastContact.x, bumper.lastContact.y, 5 + (1 - intensity) * 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
   }
 
   class SeamPatternObjectiveSystem extends BaseSystem {
     constructor() {
       super("SeamPatternObjectiveSystem");
-      this.objectives = [];
+      this.level = 1;
+      this.targets = [];
+    }
+
+    setLevel(level) {
+      if (!SEAM_TARGET_LAYOUTS[level]) {
+        throw new Error(`No seam target layout configured for level ${level}.`);
+      }
+      this.level = level;
+      this.reset();
     }
 
     reset() {
-      this.objectives = [];
+      this.targets = SEAM_TARGET_LAYOUTS[this.level].map((target) => ({
+        ...target,
+        position: { x: target.x, y: target.y },
+        radius: 15,
+        flashTime: 0,
+        isConnected: false,
+        connectedThreadId: null
+      }));
+    }
+
+    update(dt) {
+      this.targets.forEach((target) => {
+        target.flashTime = Math.max(0, target.flashTime - dt);
+      });
+    }
+
+    findEarliestHit(start, movement) {
+      let earliestHit = null;
+      this.targets.forEach((target) => {
+        if (target.isConnected) {
+          return;
+        }
+        const hit = findCircleEntry(
+          start,
+          movement,
+          target.position,
+          target.radius + THREAD_COLLISION_RADIUS
+        );
+        if (hit && (!earliestHit || hit.time < earliestHit.time)) {
+          earliestHit = { ...hit, target };
+        }
+      });
+      return earliestHit;
+    }
+
+    connectTarget(target, thread) {
+      if (thread.reboundCount <= 0 || target.isConnected) {
+        return false;
+      }
+      target.isConnected = true;
+      target.connectedThreadId = thread.id;
+      return true;
+    }
+
+    render(ctx, context) {
+      if (!context.state.is(GameState.PLAYING)) {
+        return;
+      }
+      this.targets.forEach((target, index) => this._renderTarget(ctx, target, index));
+    }
+
+    _renderTarget(ctx, target, index) {
+      const color = target.isConnected
+        ? "#9dc984"
+        : (target.flashTime > 0 ? "#e28b73" : "#dfc783");
+      ctx.save();
+      if (target.flashTime > 0 || target.isConnected) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = target.isConnected ? 13 : 10;
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(target.position.x, target.position.y, target.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(target.position.x, target.position.y, target.radius * 0.56, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(target.position.x, target.position.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 247, 220, 0.8)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(target.position.x - 6, target.position.y);
+      ctx.lineTo(target.position.x + 6, target.position.y);
+      ctx.moveTo(target.position.x, target.position.y - 6);
+      ctx.lineTo(target.position.x, target.position.y + 6);
+      ctx.stroke();
+
+      ctx.shadowBlur = 3;
+      ctx.fillStyle = "rgba(249, 242, 217, 0.88)";
+      ctx.font = "700 8px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(target.label || `SEAM ${String(index + 1).padStart(2, "0")}`, target.position.x, target.position.y + target.radius + 5);
+      ctx.restore();
     }
   }
 
@@ -932,6 +1392,8 @@
       this.currentLevel = Number(levelNumber);
       this.systems.scoreHud.level = this.currentLevel;
       this.systems.bobbinArrays.setLevel(this.currentLevel);
+      this.systems.angledBumpers.setLevel(this.currentLevel);
+      this.systems.seamObjectives.setLevel(this.currentLevel);
       this.resetAllSystems();
       this._transitionTo(GameState.PLAYING);
     }
@@ -996,21 +1458,27 @@
         return;
       }
 
-      const status = selected.remainingThread <= 0
+      const thread = this.systems.threadPhysics.threads.get(selected.id);
+      const status = thread && thread.isConnected
+        ? "ROUTED"
+        : (selected.remainingThread <= 0
         ? (selected.isActive ? "EMPTY" : "DEPLETED")
-        : (selected.isActive ? "ACTIVE" : "READY");
+        : (selected.isActive ? "ACTIVE" : "READY"));
       this.menu.bobbinName.textContent = `${selected.label} · ${status}`;
       this.menu.bobbinDetail.textContent =
-        `Thread laid: ${formatThreadUnits(selected.threadLength)} · ` +
+        `Thread laid: ${formatThreadUnits(selected.threadLength)} · rebounds: ${thread ? thread.reboundCount : 0} · ` +
         `spool: ${formatThreadUnits(selected.remainingThread)} / ${selected.threadCapacity}`;
       this.menu.bobbinMeter.hidden = false;
       this.menu.bobbinMeter.setAttribute("aria-valuemax", String(selected.threadCapacity));
       this.menu.bobbinMeter.setAttribute("aria-valuenow", String(selected.remainingThread));
       this.menu.bobbinMeterFill.style.width = `${(selected.remainingThread / selected.threadCapacity) * 100}%`;
-      activateButton.disabled = selected.remainingThread <= 0 && !selected.isActive;
-      activateButton.textContent = selected.isActive
-        ? "DEACTIVATE BOBBIN"
-        : (selected.remainingThread <= 0 ? "SPOOL EMPTY" : "ACTIVATE BOBBIN");
+      activateButton.disabled = Boolean(thread && thread.isConnected) ||
+        (selected.remainingThread <= 0 && !selected.isActive);
+      activateButton.textContent = thread && thread.isConnected
+        ? "TARGET REACHED"
+        : (selected.isActive
+          ? "DEACTIVATE BOBBIN"
+          : (selected.remainingThread <= 0 ? "SPOOL EMPTY" : "ACTIVATE BOBBIN"));
       activateButton.setAttribute("aria-pressed", String(selected.isActive));
     }
 
@@ -1145,7 +1613,10 @@
             system.update(dt, context);
           }
         });
-        if (this.systems.threadPhysics.resourceChanged) {
+        if (
+          this.systems.threadPhysics.resourceChanged ||
+          this.systems.threadPhysics.connectionChanged
+        ) {
           this._updateBobbinHud();
         }
       }
