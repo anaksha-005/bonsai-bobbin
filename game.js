@@ -342,8 +342,11 @@
       if (!shell) {
         return;
       }
-      const availWidth = Math.max(320, shell.clientWidth - 24);
-      const availHeight = Math.max(180, shell.clientHeight - 24);
+      const shellStyle = window.getComputedStyle(shell);
+      const horizontalPadding = parseFloat(shellStyle.paddingLeft) + parseFloat(shellStyle.paddingRight);
+      const verticalPadding = parseFloat(shellStyle.paddingTop) + parseFloat(shellStyle.paddingBottom);
+      const availWidth = Math.max(1, shell.clientWidth - horizontalPadding);
+      const availHeight = Math.max(1, shell.clientHeight - verticalPadding);
       const targetRatio = GAME_CONFIG.BASE_WIDTH / GAME_CONFIG.BASE_HEIGHT;
 
       let cssWidth = availWidth;
@@ -439,8 +442,7 @@
 
     render() {
       const ctx = this.ctx;
-      ctx.fillStyle = GAME_CONFIG.BG_COLOR;
-      ctx.fillRect(0, 0, GAME_CONFIG.BASE_WIDTH, GAME_CONFIG.BASE_HEIGHT);
+      this._renderGarden(ctx);
 
       const context = {
         state: this.state,
@@ -454,30 +456,441 @@
         }
       });
 
+      this._renderGardenSignage(ctx);
       this._renderStateOverlay(ctx);
+    }
+
+    _renderGarden(ctx) {
+      const width = GAME_CONFIG.BASE_WIDTH;
+      const height = GAME_CONFIG.BASE_HEIGHT;
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#bed7c5");
+      sky.addColorStop(0.48, "#dce0c7");
+      sky.addColorStop(1, "#e8d9b8");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      const sunlight = ctx.createRadialGradient(910, 142, 20, 910, 142, 430);
+      sunlight.addColorStop(0, "rgba(255, 247, 211, 0.62)");
+      sunlight.addColorStop(1, "rgba(255, 247, 211, 0)");
+      ctx.fillStyle = sunlight;
+      ctx.fillRect(450, 0, 830, 500);
+
+      ctx.fillStyle = "rgba(255, 247, 217, 0.58)";
+      ctx.beginPath();
+      ctx.arc(1004, 125, 48, 0, Math.PI * 2);
+      ctx.fill();
+
+      this._drawRidge(ctx, [
+        [0, 322], [124, 252], [243, 294], [372, 213], [517, 285],
+        [659, 232], [810, 293], [977, 217], [1127, 276], [1280, 229]
+      ], "#a5c1a8", 0.66);
+      this._drawRidge(ctx, [
+        [0, 369], [155, 302], [312, 344], [466, 277], [630, 343],
+        [798, 291], [965, 352], [1121, 295], [1280, 339]
+      ], "#8eae98", 0.44);
+
+      ctx.fillStyle = "rgba(247, 239, 211, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(0, 365);
+      ctx.bezierCurveTo(250, 332, 380, 392, 650, 355);
+      ctx.bezierCurveTo(900, 320, 1040, 378, width, 336);
+      ctx.lineTo(width, 420);
+      ctx.lineTo(0, 420);
+      ctx.closePath();
+      ctx.fill();
+
+      this._drawBambooSilhouette(ctx, 22, 415, 0.83, "#718d79", 0.32);
+      this._drawBambooSilhouette(ctx, 1242, 410, 0.9, "#718d79", 0.34);
+      this._drawCloud(ctx, 352, 166, 0.8);
+      this._drawCloud(ctx, 744, 111, 0.58);
+
+      this._drawPlatform(ctx, [
+        [71, 421], [248, 383], [470, 421], [470, 465], [248, 505], [71, 464]
+      ], "#8e7254", "#c5a77d");
+      this._drawPlatform(ctx, [
+        [790, 404], [990, 360], [1209, 402], [1209, 450], [990, 493], [790, 451]
+      ], "#80694f", "#bda17a");
+      this._drawPlatform(ctx, [
+        [91, 515], [319, 464], [617, 490], [892, 461], [1185, 512],
+        [1185, 579], [891, 631], [601, 604], [319, 633], [91, 580]
+      ], "#785f46", "#b2936d");
+
+      this._drawBonsai(ctx, 253, 410, 0.76, false);
+      this._drawBonsai(ctx, 1000, 390, 0.67, true);
+      this._drawStone(ctx, 132, 426, 25, 13);
+      this._drawStone(ctx, 380, 420, 20, 11);
+      this._drawStone(ctx, 860, 406, 22, 12);
+      this._drawStone(ctx, 1158, 413, 27, 14);
+      this._drawLantern(ctx, 434, 482, 0.72);
+      this._drawLantern(ctx, 1113, 464, 0.65);
+      this._drawGrassTuft(ctx, 161, 467, 0.9);
+      this._drawGrassTuft(ctx, 350, 447, 0.72);
+      this._drawGrassTuft(ctx, 884, 438, 0.8);
+      this._drawGrassTuft(ctx, 1143, 454, 0.82);
+
+      this._drawSteppingStone(ctx, 525, 512, 38, 17, -0.08);
+      this._drawSteppingStone(ctx, 602, 510, 34, 15, 0.06);
+      this._drawSteppingStone(ctx, 678, 505, 39, 16, -0.04);
+      this._drawSteppingStone(ctx, 756, 499, 35, 15, 0.09);
+      this._drawSteppingStone(ctx, 833, 493, 33, 14, -0.05);
+      this._drawStone(ctx, 266, 524, 20, 10);
+      this._drawStone(ctx, 1044, 512, 19, 10);
+      this._drawGrassTuft(ctx, 314, 524, 0.8);
+      this._drawGrassTuft(ctx, 946, 517, 0.92);
+      this._drawGrassTuft(ctx, 1167, 539, 0.76);
+      this._drawMossPatches(ctx);
+
+      const vignette = ctx.createRadialGradient(640, 355, 260, 640, 355, 790);
+      vignette.addColorStop(0, "rgba(38, 48, 39, 0)");
+      vignette.addColorStop(1, "rgba(36, 45, 37, 0.22)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    _drawRidge(ctx, points, color, opacity) {
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i += 1) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.lineTo(GAME_CONFIG.BASE_WIDTH, 475);
+      ctx.lineTo(0, 475);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawCloud(ctx, x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "rgba(255, 250, 230, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 58, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(-28, 2, 24, 15, 0, 0, Math.PI * 2);
+      ctx.ellipse(1, -6, 32, 21, 0, 0, Math.PI * 2);
+      ctx.ellipse(30, 2, 26, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawBambooSilhouette(ctx, x, baseY, scale, color, opacity) {
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.strokeStyle = color;
+      ctx.lineCap = "round";
+      ctx.lineWidth = 5 * scale;
+      for (let i = 0; i < 4; i += 1) {
+        const stemX = x + (i - 1.5) * 13 * scale;
+        const topY = baseY - (150 + (i % 2) * 36) * scale;
+        ctx.beginPath();
+        ctx.moveTo(stemX, baseY);
+        ctx.quadraticCurveTo(stemX + 8 * scale, topY + 68 * scale, stemX, topY);
+        ctx.stroke();
+        for (let leaf = 0; leaf < 5; leaf += 1) {
+          const leafY = topY + (leaf + 1) * 22 * scale;
+          const direction = (leaf + i) % 2 === 0 ? 1 : -1;
+          ctx.beginPath();
+          ctx.moveTo(stemX, leafY);
+          ctx.quadraticCurveTo(
+            stemX + direction * 34 * scale,
+            leafY - 18 * scale,
+            stemX + direction * 53 * scale,
+            leafY - 13 * scale
+          );
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawPlatform(ctx, points, sideColor, topColor) {
+      const topPoints = points.map((point) => [point[0], point[1]]);
+      const frontPoints = points.map((point) => [point[0], point[1] + 37]);
+      const shadow = ctx.createLinearGradient(0, points[0][1], 0, points[0][1] + 75);
+      shadow.addColorStop(0, "rgba(38, 43, 34, 0.18)");
+      shadow.addColorStop(1, "rgba(38, 43, 34, 0)");
+      ctx.fillStyle = shadow;
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1] + 14);
+      points.forEach((point) => ctx.lineTo(point[0], point[1] + 37));
+      ctx.lineTo(points[0][0], points[0][1] + 14);
+      ctx.fill();
+
+      ctx.fillStyle = sideColor;
+      ctx.beginPath();
+      ctx.moveTo(frontPoints[0][0], frontPoints[0][1]);
+      frontPoints.slice(1).forEach((point) => ctx.lineTo(point[0], point[1]));
+      for (let i = points.length - 1; i >= 0; i -= 1) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      const top = ctx.createLinearGradient(0, points[0][1] - 25, 0, points[0][1] + 65);
+      top.addColorStop(0, topColor);
+      top.addColorStop(1, "#786b4f");
+      ctx.fillStyle = top;
+      ctx.beginPath();
+      ctx.moveTo(topPoints[0][0], topPoints[0][1]);
+      topPoints.slice(1).forEach((point) => ctx.lineTo(point[0], point[1]));
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(238, 215, 171, 0.58)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1] + 2);
+      for (let i = 1; i < points.length; i += 1) {
+        ctx.lineTo(points[i][0], points[i][1] + 2);
+      }
+      ctx.stroke();
+    }
+
+    _drawBonsai(ctx, x, baseY, scale, flip) {
+      ctx.save();
+      ctx.translate(x, baseY);
+      ctx.scale((flip ? -1 : 1) * scale, scale);
+
+      ctx.fillStyle = "rgba(47, 42, 31, 0.2)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 77, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#594532";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 21;
+      ctx.beginPath();
+      ctx.moveTo(-2, 0);
+      ctx.bezierCurveTo(-31, -42, 12, -79, -8, -122);
+      ctx.bezierCurveTo(-27, -157, -76, -167, -111, -202);
+      ctx.stroke();
+      ctx.lineWidth = 15;
+      ctx.beginPath();
+      ctx.moveTo(-5, -12);
+      ctx.bezierCurveTo(16, -58, 43, -79, 45, -123);
+      ctx.bezierCurveTo(44, -157, 83, -169, 116, -188);
+      ctx.moveTo(1, -75);
+      ctx.bezierCurveTo(-25, -103, -65, -110, -88, -145);
+      ctx.moveTo(26, -98);
+      ctx.bezierCurveTo(70, -112, 88, -136, 91, -165);
+      ctx.moveTo(-6, -122);
+      ctx.bezierCurveTo(18, -157, 18, -186, 4, -212);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(210, 169, 112, 0.46)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-4, -9);
+      ctx.bezierCurveTo(-20, -48, 19, -86, 2, -122);
+      ctx.stroke();
+
+      const clusters = [
+        [-115, -205, 48, 28, "#557b50"],
+        [-79, -157, 53, 30, "#71915a"],
+        [-35, -184, 48, 31, "#78965d"],
+        [3, -218, 48, 30, "#6e8d56"],
+        [47, -176, 55, 33, "#78955a"],
+        [91, -191, 48, 29, "#58794d"],
+        [118, -158, 42, 26, "#718d52"],
+        [-98, -125, 39, 25, "#66844f"],
+        [-34, -139, 43, 27, "#58794b"],
+        [37, -130, 45, 28, "#698950"],
+        [88, -133, 41, 26, "#7d9658"],
+        [-3, -177, 52, 33, "#75975a"]
+      ];
+      clusters.forEach((cluster, index) => {
+        const [leafX, leafY, radiusX, radiusY, color] = cluster;
+        ctx.fillStyle = "rgba(42, 58, 39, 0.14)";
+        ctx.beginPath();
+        ctx.ellipse(leafX + 2, leafY + 7, radiusX * 0.98, radiusY * 0.82, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(leafX, leafY, radiusX, radiusY, (index % 3 - 1) * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(194, 205, 132, 0.3)";
+        ctx.beginPath();
+        ctx.ellipse(leafX - radiusX * 0.18, leafY - radiusY * 0.32, radiusX * 0.53, radiusY * 0.31, -0.16, Math.PI, Math.PI * 1.94);
+        ctx.fill();
+        for (let leaf = 0; leaf < 4; leaf += 1) {
+          const dotX = leafX + (leaf - 1.5) * radiusX * 0.25;
+          const dotY = leafY + ((leaf + index) % 3 - 1) * radiusY * 0.38;
+          ctx.fillStyle = leaf % 2 === 0 ? "rgba(204, 211, 142, 0.64)" : "rgba(40, 65, 43, 0.25)";
+          ctx.beginPath();
+          ctx.ellipse(dotX, dotY, 3.2, 2.2, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      ctx.restore();
+    }
+
+    _drawStone(ctx, x, y, radiusX, radiusY) {
+      ctx.save();
+      ctx.fillStyle = "rgba(48, 46, 37, 0.2)";
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + 5, radiusX, radiusY * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const stone = ctx.createLinearGradient(x, y - radiusY, x, y + radiusY);
+      stone.addColorStop(0, "#b9ad91");
+      stone.addColorStop(1, "#726d5c");
+      ctx.fillStyle = stone;
+      ctx.beginPath();
+      ctx.ellipse(x, y, radiusX, radiusY, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(239, 226, 194, 0.44)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(x - 2, y - 2, radiusX * 0.72, radiusY * 0.48, -0.12, Math.PI, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawSteppingStone(ctx, x, y, radiusX, radiusY, rotation) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rotation);
+      ctx.fillStyle = "rgba(45, 43, 34, 0.18)";
+      ctx.beginPath();
+      ctx.ellipse(2, 4, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const stone = ctx.createLinearGradient(0, -radiusY, 0, radiusY);
+      stone.addColorStop(0, "#c2b08b");
+      stone.addColorStop(1, "#8c8063");
+      ctx.fillStyle = stone;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(236, 220, 184, 0.42)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(-1, -2, radiusX * 0.76, radiusY * 0.58, 0, Math.PI, Math.PI * 1.82);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawGrassTuft(ctx, x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.lineCap = "round";
+      ctx.lineWidth = 3;
+      const blades = [
+        [-9, 0, -16, -18], [-3, 0, -6, -24], [2, 0, 4, -20],
+        [7, 0, 15, -23], [10, 0, 19, -13]
+      ];
+      blades.forEach((blade, index) => {
+        ctx.strokeStyle = index % 2 === 0 ? "#516d48" : "#80915a";
+        ctx.beginPath();
+        ctx.moveTo(blade[0], blade[1]);
+        ctx.quadraticCurveTo(blade[2] * 0.55, blade[3] * 0.55, blade[2], blade[3]);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    _drawLantern(ctx, x, y, scale) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "rgba(48, 41, 31, 0.19)";
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 24, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#746956";
+      ctx.fillRect(-3, -35, 6, 33);
+      ctx.fillStyle = "#8c8067";
+      ctx.beginPath();
+      ctx.moveTo(-16, -34);
+      ctx.lineTo(-12, -49);
+      ctx.lineTo(12, -49);
+      ctx.lineTo(16, -34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#615b4b";
+      ctx.fillRect(-12, -33, 24, 16);
+      ctx.fillStyle = "rgba(246, 202, 111, 0.78)";
+      ctx.fillRect(-6, -30, 12, 10);
+      ctx.fillStyle = "#9d8e6e";
+      ctx.fillRect(-17, -17, 34, 5);
+      ctx.beginPath();
+      ctx.moveTo(-19, -49);
+      ctx.lineTo(0, -56);
+      ctx.lineTo(19, -49);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(-3, -58, 6, 4);
+      ctx.fillStyle = "rgba(245, 204, 123, 0.13)";
+      ctx.beginPath();
+      ctx.arc(0, -25, 33, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawMossPatches(ctx) {
+      const patches = [
+        [183, 500, 33, 8], [295, 487, 27, 7], [410, 502, 34, 7],
+        [902, 490, 30, 7], [1067, 485, 42, 8], [206, 578, 58, 10],
+        [445, 591, 37, 8], [786, 580, 51, 9], [1000, 589, 42, 8]
+      ];
+      patches.forEach((patch) => {
+        ctx.fillStyle = "rgba(107, 129, 76, 0.47)";
+        ctx.beginPath();
+        ctx.ellipse(patch[0], patch[1], patch[2], patch[3], 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(191, 190, 123, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(patch[0] - patch[2] * 0.18, patch[1] - 2, patch[2] * 0.37, patch[3] * 0.4, -0.12, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    _renderGardenSignage(ctx) {
+      ctx.save();
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(36, 52, 43, 0.76)";
+      ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.letterSpacing = "2px";
+      ctx.fillText("G1242  /  THE GARDEN ARCHIVE", 42, 38);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(45, 59, 47, 0.68)";
+      ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("ENVIRONMENT STUDY     •     01", 1238, 38);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(34, 47, 38, 0.76)";
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("A QUIET PLACE TO GROW", 43, 680);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(47, 58, 44, 0.7)";
+      ctx.font = "500 11px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillText("MOSS  •  STONE  •  STILLNESS", 1237, 680);
+
+      if (this.state.is(GameState.MAIN_MENU)) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(42, 54, 43, 0.67)";
+        ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("PRESS ENTER TO EXPLORE", 640, 72);
+      } else if (this.state.is(GameState.LEVEL_SELECT)) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(42, 54, 43, 0.67)";
+        ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText("GARDEN 01  —  PRESS ENTER TO BEGIN", 640, 72);
+      }
+      ctx.restore();
     }
 
     _renderStateOverlay(ctx) {
       ctx.save();
       ctx.textAlign = "center";
 
-      if (this.state.is(GameState.MAIN_MENU)) {
-        ctx.fillStyle = GAME_CONFIG.ACCENT_COLOR;
-        ctx.font = "700 54px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText(GAME_CONFIG.TITLE, GAME_CONFIG.BASE_WIDTH * 0.5, 290);
-
-        ctx.fillStyle = GAME_CONFIG.MUTED_TEXT_COLOR;
-        ctx.font = "500 20px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("Phase 1 Foundation Ready • Press ENTER or SPACE to continue", GAME_CONFIG.BASE_WIDTH * 0.5, 350);
-      } else if (this.state.is(GameState.LEVEL_SELECT)) {
-        ctx.fillStyle = GAME_CONFIG.TEXT_COLOR;
-        ctx.font = "700 40px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("LEVEL SELECTION", GAME_CONFIG.BASE_WIDTH * 0.5, 290);
-
-        ctx.fillStyle = GAME_CONFIG.MUTED_TEXT_COLOR;
-        ctx.font = "500 20px 'Segoe UI', system-ui, sans-serif";
-        ctx.fillText("Press ENTER or SPACE to enter Playing State", GAME_CONFIG.BASE_WIDTH * 0.5, 345);
-      } else if (this.state.is(GameState.PAUSED)) {
+      if (this.state.is(GameState.PAUSED)) {
         ctx.fillStyle = "rgba(12, 16, 14, 0.72)";
         ctx.fillRect(0, 0, GAME_CONFIG.BASE_WIDTH, GAME_CONFIG.BASE_HEIGHT);
 
