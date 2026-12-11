@@ -62,26 +62,43 @@
     1: [
       { id: "calm-west-rail", start: { x: 510, y: 493 }, end: { x: 582, y: 541 } },
       { id: "calm-center-rail", start: { x: 610, y: 519 }, end: { x: 681, y: 465 } },
-      { id: "calm-east-rail", start: { x: 762, y: 515 }, end: { x: 832, y: 466 } }
+      { id: "calm-east-rail", start: { x: 762, y: 515 }, end: { x: 832, y: 466 } },
+      { id: "calm-seam-deflector", start: { x: 888, y: 510 }, end: { x: 864, y: 486 } }
     ],
     2: [
       { id: "knot-west-rail", start: { x: 390, y: 510 }, end: { x: 465, y: 458 } },
       { id: "knot-midwest-rail", start: { x: 560, y: 516 }, end: { x: 633, y: 462 } },
       { id: "knot-mideast-rail", start: { x: 694, y: 466 }, end: { x: 765, y: 518 } },
-      { id: "knot-east-rail", start: { x: 839, y: 512 }, end: { x: 912, y: 459 } }
+      { id: "knot-east-rail", start: { x: 839, y: 512 }, end: { x: 912, y: 459 } },
+      { id: "knot-west-seam-deflector", start: { x: 340, y: 524 }, end: { x: 316, y: 500 } },
+      { id: "knot-east-seam-deflector", start: { x: 970, y: 514 }, end: { x: 946, y: 490 } }
     ]
   });
 
-  const SEAM_TARGET_LAYOUTS = Object.freeze({
-    1: [
-      { id: "calm-seam-01", label: "SEAM 01", x: 700, y: 500 },
-      { id: "calm-seam-02", label: "SEAM 02", x: 864, y: 463 }
-    ],
-    2: [
-      { id: "knot-seam-01", label: "SEAM 01", x: 505, y: 451 },
-      { id: "knot-seam-02", label: "SEAM 02", x: 712, y: 440 },
-      { id: "knot-seam-03", label: "SEAM 03", x: 944, y: 435 }
-    ]
+  const SEAM_PATTERN_LAYOUTS = Object.freeze({
+    1: Object.freeze({
+      name: "Calm Current",
+      nodes: [
+        { id: "calm-seam-01", label: "SEAM 01", x: 700, y: 500 },
+        { id: "calm-seam-02", label: "SEAM 02", x: 830, y: 500 }
+      ],
+      sections: [
+        { from: "calm-seam-01", to: "calm-seam-02" }
+      ]
+    }),
+    2: Object.freeze({
+      name: "Knot Blossom",
+      nodes: [
+        { id: "knot-seam-01", label: "SEAM 01", x: 282, y: 514 },
+        { id: "knot-seam-02", label: "SEAM 02", x: 714, y: 530 },
+        { id: "knot-seam-03", label: "SEAM 03", x: 912, y: 504 }
+      ],
+      sections: [
+        { from: "knot-seam-01", to: "knot-seam-02" },
+        { from: "knot-seam-02", to: "knot-seam-03" },
+        { from: "knot-seam-03", to: "knot-seam-01" }
+      ]
+    })
   });
 
   const THREAD_MOVE_SPEED = 260;
@@ -1059,26 +1076,43 @@
     constructor() {
       super("SeamPatternObjectiveSystem");
       this.level = 1;
+      this.patternName = "";
       this.targets = [];
+      this.sections = [];
     }
 
     setLevel(level) {
-      if (!SEAM_TARGET_LAYOUTS[level]) {
-        throw new Error(`No seam target layout configured for level ${level}.`);
+      if (!SEAM_PATTERN_LAYOUTS[level]) {
+        throw new Error(`No seam pattern configured for level ${level}.`);
       }
       this.level = level;
       this.reset();
     }
 
     reset() {
-      this.targets = SEAM_TARGET_LAYOUTS[this.level].map((target) => ({
-        ...target,
-        position: { x: target.x, y: target.y },
+      const pattern = SEAM_PATTERN_LAYOUTS[this.level];
+      this.patternName = pattern.name;
+      this.targets = pattern.nodes.map((node) => ({
+        ...node,
+        position: { x: node.x, y: node.y },
         radius: 15,
         flashTime: 0,
         isConnected: false,
-        connectedThreadId: null
+        connectedThreadId: null,
+        connectedBobbinId: null
       }));
+      this.sections = pattern.sections.map((section) => ({ ...section }));
+    }
+
+    get isComplete() {
+      return this.targets.length > 0 && this.targets.every((target) => target.isConnected);
+    }
+
+    getProgress() {
+      return {
+        completed: this.targets.filter((target) => target.isConnected).length,
+        total: this.targets.length
+      };
     }
 
     update(dt) {
@@ -1107,11 +1141,17 @@
     }
 
     connectTarget(target, thread) {
-      if (thread.reboundCount <= 0 || target.isConnected) {
+      if (
+        !this.targets.includes(target) ||
+        !thread ||
+        thread.reboundCount <= 0 ||
+        target.isConnected
+      ) {
         return false;
       }
       target.isConnected = true;
       target.connectedThreadId = thread.id;
+      target.connectedBobbinId = thread.bobbinId;
       return true;
     }
 
@@ -1119,7 +1159,31 @@
       if (!context.state.is(GameState.PLAYING)) {
         return;
       }
+      const targetsById = new Map(this.targets.map((target) => [target.id, target]));
+      this.sections.forEach((section) => {
+        const from = targetsById.get(section.from);
+        const to = targetsById.get(section.to);
+        if (!from || !to) {
+          throw new Error(`Seam section references an unknown node: ${section.from} -> ${section.to}`);
+        }
+        this._renderSection(ctx, from, to, from.isConnected && to.isConnected);
+      });
       this.targets.forEach((target, index) => this._renderTarget(ctx, target, index));
+    }
+
+    _renderSection(ctx, from, to, isComplete) {
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineWidth = isComplete ? 4 : 3;
+      ctx.strokeStyle = isComplete ? "#9dd486" : "rgba(228, 202, 132, 0.75)";
+      ctx.shadowColor = isComplete ? "rgba(143, 207, 123, 0.9)" : "rgba(71, 66, 42, 0.55)";
+      ctx.shadowBlur = isComplete ? 12 : 4;
+      ctx.setLineDash(isComplete ? [] : [8, 7]);
+      ctx.beginPath();
+      ctx.moveTo(from.position.x, from.position.y);
+      ctx.lineTo(to.position.x, to.position.y);
+      ctx.stroke();
+      ctx.restore();
     }
 
     _renderTarget(ctx, target, index) {
@@ -1148,10 +1212,16 @@
       ctx.strokeStyle = "rgba(255, 247, 220, 0.8)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(target.position.x - 6, target.position.y);
-      ctx.lineTo(target.position.x + 6, target.position.y);
-      ctx.moveTo(target.position.x, target.position.y - 6);
-      ctx.lineTo(target.position.x, target.position.y + 6);
+      if (target.isConnected) {
+        ctx.moveTo(target.position.x - 5, target.position.y);
+        ctx.lineTo(target.position.x - 1, target.position.y + 4);
+        ctx.lineTo(target.position.x + 6, target.position.y - 5);
+      } else {
+        ctx.moveTo(target.position.x - 6, target.position.y);
+        ctx.lineTo(target.position.x + 6, target.position.y);
+        ctx.moveTo(target.position.x, target.position.y - 6);
+        ctx.lineTo(target.position.x, target.position.y + 6);
+      }
       ctx.stroke();
 
       ctx.shadowBlur = 3;
@@ -1245,6 +1315,9 @@
         bobbinDetail: document.getElementById("bobbin-detail"),
         bobbinMeter: document.getElementById("bobbin-meter"),
         bobbinMeterFill: document.getElementById("bobbin-meter-fill"),
+        patternProgressLabel: document.getElementById("pattern-progress-label"),
+        patternProgressMeter: document.getElementById("pattern-progress-meter"),
+        patternProgressFill: document.getElementById("pattern-progress-fill"),
         bobbinActivateButton: document.getElementById("bobbin-activate"),
         pauseButton: document.getElementById("pause-game"),
         resumeButton: document.getElementById("resume-game")
@@ -1263,6 +1336,9 @@
         !this.menu.bobbinDetail ||
         !this.menu.bobbinMeter ||
         !this.menu.bobbinMeterFill ||
+        !this.menu.patternProgressLabel ||
+        !this.menu.patternProgressMeter ||
+        !this.menu.patternProgressFill ||
         !this.menu.bobbinActivateButton ||
         !this.menu.pauseButton ||
         !this.menu.resumeButton
@@ -1446,6 +1522,7 @@
     }
 
     _updateBobbinHud() {
+      this._updatePatternHud();
       const selected = this.systems.bobbinArrays.getSelectedBobbin();
       const activateButton = this.menu.bobbinActivateButton;
       if (!selected) {
@@ -1480,6 +1557,17 @@
           ? "DEACTIVATE BOBBIN"
           : (selected.remainingThread <= 0 ? "SPOOL EMPTY" : "ACTIVATE BOBBIN"));
       activateButton.setAttribute("aria-pressed", String(selected.isActive));
+    }
+
+    _updatePatternHud() {
+      const pattern = this.systems.seamObjectives;
+      const progress = pattern.getProgress();
+      const percent = progress.total > 0 ? (progress.completed / progress.total) * 100 : 0;
+      this.menu.patternProgressLabel.textContent =
+        `${pattern.patternName.toUpperCase()} · ${progress.completed} / ${progress.total} NODES`;
+      this.menu.patternProgressMeter.setAttribute("aria-valuemax", String(progress.total));
+      this.menu.patternProgressMeter.setAttribute("aria-valuenow", String(progress.completed));
+      this.menu.patternProgressFill.style.width = `${percent}%`;
     }
 
     _updateBobbinInteraction() {
@@ -1618,6 +1706,9 @@
           this.systems.threadPhysics.connectionChanged
         ) {
           this._updateBobbinHud();
+        }
+        if (this.systems.seamObjectives.isComplete) {
+          this._transitionTo(GameState.LEVEL_COMPLETE);
         }
       }
     }

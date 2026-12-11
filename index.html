@@ -14,11 +14,11 @@
         width="1280"
         height="720"
         role="img"
-        aria-label="A softly lit bonsai terrace with bobbins, angled bumper rails, and seam targets."
+        aria-label="A softly lit bonsai terrace with bobbins, angled bumpers, and a seam pattern of connection nodes."
       >
         A miniature bonsai garden terrace.
       </canvas>
-      <section id="play-hud" class="play-hud" aria-label="Garden bobbin controls" hidden>
+      <section id="play-hud" class="play-hud" aria-label="Garden seam pattern and bobbin controls" hidden>
         <div class="play-hud-card">
           <div class="play-hud-heading">
             <div>
@@ -26,6 +26,12 @@
               <h2 id="playing-title">CALM TERRACE</h2>
             </div>
             <button id="pause-game" class="hud-pause-button" type="button" data-action="pause-game">PAUSE <span aria-hidden="true">Ⅱ</span></button>
+          </div>
+          <div class="pattern-progress" aria-live="polite">
+            <span id="pattern-progress-label">CALM CURRENT · 0 / 2 NODES</span>
+            <div id="pattern-progress-meter" class="pattern-progress-meter" role="progressbar" aria-label="Seam pattern nodes completed" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0">
+              <span id="pattern-progress-fill"></span>
+            </div>
           </div>
           <div class="bobbin-resource-card" aria-live="polite">
             <p class="play-hud-eyebrow">SELECTED BOBBIN</p>
@@ -36,7 +42,7 @@
             </div>
             <button id="bobbin-activate" class="bobbin-activate-button" type="button" data-action="toggle-bobbin" aria-pressed="false" disabled>ACTIVATE BOBBIN</button>
           </div>
-          <p class="thread-control-note">Hold and drag on the terrace, or use the arrow keys to guide the loose end. Touch bumpers to rebound.</p>
+          <p class="thread-control-note">Guide thread to every seam node. Hold-drag or use the arrow keys; bumpers redirect the thread.</p>
           <p class="bobbin-rule">Seams connect only after a bumper rebound. Direct bobbin-to-seam routes are blocked.</p>
         </div>
       </section>
@@ -89,7 +95,7 @@
         <section id="level-select-view" class="level-select-view" aria-labelledby="level-select-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> YOUR NEXT LITTLE ADVENTURE</p>
           <h2 id="level-select-title">CHOOSE YOUR GARDEN</h2>
-          <p class="level-intro">Choose one of two unique terraces. Thread movement is a preview; puzzle objectives are not implemented yet.</p>
+          <p class="level-intro">Reach every seam node by rebounding off angled bumpers. Complete the full pattern to finish the garden.</p>
           <div class="level-options">
             <button class="level-choice" type="button" data-level="1">
               <span class="level-number">LEVEL 1</span>
@@ -115,7 +121,7 @@
             <strong>The objective</strong>
             <span>Guide thread through each miniature garden, discovering a route that completes its pattern while making thoughtful use of your supply.</span>
           </p>
-          <p class="instructions-note">Guide thread through the angled bumpers. Seam targets accept a thread only after it has rebounded from a bumper.</p>
+          <p class="instructions-note">Reach every marked seam node through at least one angled-bumper rebound. A garden is complete only when all nodes in its pattern are connected.</p>
           <div class="state-actions">
             <button id="instructions-back" class="menu-button menu-button-secondary" type="button" data-action="return-from-instructions">BACK</button>
             <button id="instructions-level-select" class="menu-button menu-button-primary" type="button" data-action="show-levels">CHOOSE A GARDEN <span class="button-arrow" aria-hidden="true">→</span></button>
@@ -136,8 +142,8 @@
 
         <section id="level-complete-view" class="state-view" aria-labelledby="level-complete-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A GARDEN WELL TENDED</p>
-          <h2 id="level-complete-title">TERRACE COMPLETE</h2>
-          <p class="state-description">This is where a completed garden will be celebrated.</p>
+          <h2 id="level-complete-title">PATTERN COMPLETE</h2>
+          <p class="state-description">Every seam node is connected by a thread route with an angled-bumper rebound. The full garden pattern is complete.</p>
           <div class="state-actions">
             <button id="complete-restart" class="menu-button menu-button-primary" type="button" data-action="restart-complete">RESTART LEVEL</button>
             <button id="complete-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>

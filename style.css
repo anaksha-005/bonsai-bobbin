@@ -98,6 +98,32 @@ body {
   letter-spacing: 0.045em;
 }
 
+.pattern-progress {
+  display: grid;
+  gap: 5px;
+  color: #d3d9ac;
+  font: 700 8px/1.2 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.12em;
+}
+
+.pattern-progress-meter {
+  height: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(222, 226, 189, 0.24);
+  border-radius: 5px;
+  background: rgba(6, 14, 8, 0.6);
+}
+
+.pattern-progress-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8ea976, #d4cb8f);
+  box-shadow: 0 0 8px rgba(157, 201, 132, 0.5);
+  transition: width 220ms ease;
+}
+
 .hud-pause-button,
 .bobbin-activate-button {
   min-height: 31px;
@@ -685,6 +711,15 @@ body {
 
   .play-hud-heading h2 {
     font-size: 12px;
+  }
+
+  .pattern-progress {
+    gap: 2px;
+    font-size: 6px;
+  }
+
+  .pattern-progress-meter {
+    height: 3px;
   }
 
   .play-hud-eyebrow {
