@@ -157,24 +157,44 @@
           </div>
         </section>
 
-        <section id="level-complete-view" class="state-view" aria-labelledby="level-complete-title" hidden>
+        <section id="level-complete-view" class="state-view outcome-view victory-view" aria-labelledby="level-complete-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> A GARDEN WELL TENDED</p>
-          <h2 id="level-complete-title">LEVEL COMPLETE</h2>
-          <p class="state-description">Every seam node is connected by a thread route with an angled-bumper rebound. The full garden pattern is complete.</p>
+          <p class="outcome-mark" aria-hidden="true">✳</p>
+          <h2 id="level-complete-title">GARDEN IN BLOOM</h2>
+          <p id="level-complete-description" class="state-description" aria-live="polite">Congratulations! Every seam node is connected by a thread route with an angled-bumper rebound.</p>
           <p id="level-complete-score" class="level-score" aria-live="polite">GARDEN SCORE · 0</p>
+          <div class="outcome-summary" role="group" aria-label="Victory statistics">
+            <p id="level-complete-pattern" class="outcome-pattern">SEAM PATTERN COMPLETE</p>
+            <div class="outcome-stat-grid">
+              <p><span>REBOUNDS</span><strong id="level-complete-rebounds">0</strong></p>
+              <p><span>THREAD USED</span><strong id="level-complete-thread-used">0</strong></p>
+              <p><span>THREAD LEFT</span><strong id="level-complete-thread-left">0</strong></p>
+            </div>
+          </div>
           <div class="state-actions">
-            <button id="complete-restart" class="menu-button menu-button-primary" type="button" data-action="restart-complete">RESTART LEVEL</button>
+            <button id="complete-restart" class="menu-button menu-button-secondary" type="button" data-action="restart-complete">REPLAY LEVEL</button>
+            <button id="complete-next-level" class="menu-button menu-button-primary" type="button" data-action="continue-level-two" hidden>CONTINUE TO LEVEL 2 <span class="button-arrow" aria-hidden="true">→</span></button>
             <button id="complete-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
           </div>
           <button id="complete-to-menu" class="menu-back-button" type="button" data-action="show-menu">MAIN MENU</button>
         </section>
 
-        <section id="game-over-view" class="state-view" aria-labelledby="game-over-title" hidden>
+        <section id="game-over-view" class="state-view outcome-view failure-view" aria-labelledby="game-over-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> EVERY PATH CAN BEGIN AGAIN</p>
+          <p class="outcome-mark" aria-hidden="true">↺</p>
           <h2 id="game-over-title">GARDEN RESTING</h2>
-          <p id="game-over-description" class="state-description">All bobbins are empty before the full pattern is complete. Restart this garden or choose another terrace.</p>
+          <p id="game-over-description" class="state-description" aria-live="polite">Your thread supplies ran out before every seam node was reached. Plan a new route and try again.</p>
+          <p id="game-over-score" class="level-score" aria-live="polite">GARDEN SCORE · 0</p>
+          <div class="outcome-summary" role="group" aria-label="Attempt statistics">
+            <p id="game-over-pattern" class="outcome-pattern">SEAM PATTERN INCOMPLETE</p>
+            <div class="outcome-stat-grid">
+              <p><span>REBOUNDS</span><strong id="game-over-rebounds">0</strong></p>
+              <p><span>THREAD USED</span><strong id="game-over-thread-used">0</strong></p>
+              <p><span>THREAD LEFT</span><strong id="game-over-thread-left">0</strong></p>
+            </div>
+          </div>
           <div class="state-actions">
-            <button id="game-over-restart" class="menu-button menu-button-primary" type="button" data-action="restart-game-over">RESTART LEVEL</button>
+            <button id="game-over-restart" class="menu-button menu-button-primary" type="button" data-action="restart-game-over">RETRY LEVEL</button>
             <button id="game-over-to-levels" class="menu-button menu-button-secondary" type="button" data-action="choose-levels">CHOOSE ANOTHER GARDEN</button>
           </div>
           <button id="game-over-to-menu" class="menu-back-button" type="button" data-action="show-menu">MAIN MENU</button>

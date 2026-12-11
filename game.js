@@ -2224,7 +2224,20 @@
         bobbinActivateButton: document.getElementById("bobbin-activate"),
         pauseButton: document.getElementById("pause-game"),
         resumeButton: document.getElementById("resume-game"),
-        levelCompleteScore: document.getElementById("level-complete-score")
+        levelCompleteScore: document.getElementById("level-complete-score"),
+        levelCompleteDescription: document.getElementById("level-complete-description"),
+        levelCompletePattern: document.getElementById("level-complete-pattern"),
+        levelCompleteRebounds: document.getElementById("level-complete-rebounds"),
+        levelCompleteThreadUsed: document.getElementById("level-complete-thread-used"),
+        levelCompleteThreadLeft: document.getElementById("level-complete-thread-left"),
+        levelCompleteNextLevel: document.getElementById("complete-next-level"),
+        levelCompleteChooseLevels: document.getElementById("complete-to-levels"),
+        gameOverDescription: document.getElementById("game-over-description"),
+        gameOverScore: document.getElementById("game-over-score"),
+        gameOverPattern: document.getElementById("game-over-pattern"),
+        gameOverRebounds: document.getElementById("game-over-rebounds"),
+        gameOverThreadUsed: document.getElementById("game-over-thread-used"),
+        gameOverThreadLeft: document.getElementById("game-over-thread-left")
       };
       if (
         !this.menu.panel ||
@@ -2255,13 +2268,27 @@
         !this.menu.bobbinActivateButton ||
         !this.menu.pauseButton ||
         !this.menu.resumeButton ||
-        !this.menu.levelCompleteScore
+        !this.menu.levelCompleteScore ||
+        !this.menu.levelCompleteDescription ||
+        !this.menu.levelCompletePattern ||
+        !this.menu.levelCompleteRebounds ||
+        !this.menu.levelCompleteThreadUsed ||
+        !this.menu.levelCompleteThreadLeft ||
+        !this.menu.levelCompleteNextLevel ||
+        !this.menu.levelCompleteChooseLevels ||
+        !this.menu.gameOverDescription ||
+        !this.menu.gameOverScore ||
+        !this.menu.gameOverPattern ||
+        !this.menu.gameOverRebounds ||
+        !this.menu.gameOverThreadUsed ||
+        !this.menu.gameOverThreadLeft
       ) {
         throw new Error("One or more game menu elements are missing.");
       }
 
       this.state = new StateManager(GameState.MAIN_MENU, () => this._syncMenuToState());
       this.currentLevel = null;
+      this.outcome = null;
       this.input = new InputManager(this.canvas);
       this.systems = {
         playerInteraction: new PlayerInteractionSystem(),
@@ -2362,6 +2389,7 @@
         "restart-game": () => this._restartLevel(),
         "choose-levels": () => this._transitionTo(GameState.LEVEL_SELECT),
         "restart-complete": () => this._restartLevel(),
+        "continue-level-two": () => this._continueToNextLevel(),
         "restart-game-over": () => this._restartLevel(),
         "toggle-bobbin": () => {
           const bobbin = this.systems.bobbinArrays.toggleSelectedActivation();
@@ -2406,7 +2434,12 @@
       if (!this.state.is(GameState.LEVEL_SELECT) || !LEVEL_CONFIGS[levelNumber]) {
         return;
       }
+      this._startLevel(levelNumber);
+    }
+
+    _startLevel(levelNumber) {
       this.currentLevel = Number(levelNumber);
+      this.outcome = null;
       this.systems.bobbinArrays.setLevel(this.currentLevel);
       this.systems.angledBumpers.setLevel(this.currentLevel);
       this.systems.seamObjectives.setLevel(this.currentLevel);
@@ -2415,11 +2448,23 @@
       this._transitionTo(GameState.PLAYING);
     }
 
+    _continueToNextLevel() {
+      if (
+        !this.state.is(GameState.LEVEL_COMPLETE) ||
+        this.currentLevel !== 1 ||
+        !LEVEL_CONFIGS[2]
+      ) {
+        return;
+      }
+      this._startLevel(2);
+    }
+
     _restartLevel() {
       if (!this.currentLevel) {
         this._transitionTo(GameState.LEVEL_SELECT);
         return;
       }
+      this.outcome = null;
       this.resetAllSystems();
       this._transitionTo(GameState.PLAYING);
     }
@@ -2451,8 +2496,8 @@
         this.menu.levelObjective.textContent = level.objective;
         this.menu.threadControlNote.textContent = level.guidance;
       }
-      if (this.state.is(GameState.LEVEL_COMPLETE)) {
-        this.menu.levelCompleteScore.textContent = `GARDEN SCORE · ${this.systems.scoreHud.score}`;
+      if (this.state.is(GameState.LEVEL_COMPLETE) || this.state.is(GameState.GAME_OVER)) {
+        this._updateOutcomeScreens();
       }
       this._updateBobbinHud();
 
@@ -2470,6 +2515,38 @@
         throw new Error(`No focus target registered for state: ${this.state.current}`);
       }
       focusTarget.focus();
+    }
+
+    _updateOutcomeScreens() {
+      if (!this.outcome) {
+        throw new Error("Cannot display an end screen without a completed level result.");
+      }
+
+      const outcome = this.outcome;
+      const patternStatus = `${outcome.patternName.toUpperCase()} · ${outcome.completedNodes}/${outcome.totalNodes} NODES`;
+      const rebounds = String(outcome.rebounds);
+      const threadUsed = formatThreadUnits(outcome.threadUsed);
+      const threadLeft =
+        `${formatThreadUnits(outcome.threadRemaining)} / ${formatThreadUnits(outcome.threadCapacity)}`;
+
+      this.menu.levelCompleteDescription.textContent =
+        `Congratulations! You completed ${outcome.patternName}. Every seam node was reached after an angled-bumper rebound.`;
+      this.menu.levelCompleteScore.textContent = `FINAL SCORE · ${outcome.score}`;
+      this.menu.levelCompletePattern.textContent = `${patternStatus} COMPLETE`;
+      this.menu.levelCompleteRebounds.textContent = rebounds;
+      this.menu.levelCompleteThreadUsed.textContent = threadUsed;
+      this.menu.levelCompleteThreadLeft.textContent = threadLeft;
+      this.menu.levelCompleteNextLevel.hidden = outcome.level !== 1;
+      this.menu.levelCompleteChooseLevels.hidden = outcome.level === 1;
+
+      this.menu.gameOverDescription.textContent =
+        `Your thread supplies are exhausted with ${outcome.completedNodes} of ${outcome.totalNodes} ` +
+        `${outcome.patternName} seam nodes reached. Retry and plan a new indirect route.`;
+      this.menu.gameOverScore.textContent = `FINAL SCORE · ${outcome.score}`;
+      this.menu.gameOverPattern.textContent = `${patternStatus} REACHED`;
+      this.menu.gameOverRebounds.textContent = rebounds;
+      this.menu.gameOverThreadUsed.textContent = threadUsed;
+      this.menu.gameOverThreadLeft.textContent = threadLeft;
     }
 
     _updateBobbinHud() {
@@ -2718,6 +2795,54 @@
       Object.values(this.systems).forEach((system) => system.reset());
     }
 
+    _finishLevel(won) {
+      if (!this.state.is(GameState.PLAYING)) {
+        return;
+      }
+
+      const bobbins = this.systems.bobbinArrays.bobbins;
+      const isPatternComplete = this.systems.seamObjectives.isComplete;
+      const areAllSpoolsEmpty = bobbins.length > 0 &&
+        bobbins.every((bobbin) => bobbin.remainingThread <= GEOMETRY_EPSILON);
+      if ((won && !isPatternComplete) || (!won && (isPatternComplete || !areAllSpoolsEmpty))) {
+        return;
+      }
+
+      const progress = this.systems.seamObjectives.getProgress();
+      this.outcome = {
+        level: this.currentLevel,
+        patternName: this.systems.seamObjectives.patternName,
+        completedNodes: progress.completed,
+        totalNodes: progress.total,
+        score: this.systems.scoreHud.score,
+        rebounds: Array.from(this.systems.threadPhysics.threads.values())
+          .reduce((total, thread) => total + thread.reboundCount, 0),
+        threadUsed: bobbins.reduce((total, bobbin) => total + bobbin.threadLength, 0),
+        threadRemaining: bobbins.reduce((total, bobbin) => total + bobbin.remainingThread, 0),
+        threadCapacity: bobbins.reduce((total, bobbin) => total + bobbin.threadCapacity, 0)
+      };
+
+      bobbins.forEach((bobbin) => {
+        bobbin.isActive = false;
+      });
+      this.systems.threadPhysics.threads.forEach((thread) => {
+        thread.isActive = false;
+      });
+
+      if (won) {
+        this.systems.effects.playLevelComplete();
+        this._transitionTo(GameState.LEVEL_COMPLETE);
+        return;
+      }
+
+      this.systems.threadPhysics.setFeedback(
+        "All thread supplies are empty. The pattern is unfinished.",
+        "warning"
+      );
+      this.systems.effects.playGameOver();
+      this._transitionTo(GameState.GAME_OVER);
+    }
+
     _onResize() {
       const stage = this.canvas.parentElement;
       const shell = stage && stage.parentElement;
@@ -2816,19 +2941,13 @@
           this._updateBobbinHud();
         }
         if (this.systems.seamObjectives.isComplete) {
-          this.systems.effects.playLevelComplete();
-          this._transitionTo(GameState.LEVEL_COMPLETE);
+          this._finishLevel(true);
         } else {
           const bobbins = this.systems.bobbinArrays.bobbins;
           const allThreadSpent = bobbins.length > 0 &&
             bobbins.every((bobbin) => bobbin.remainingThread <= GEOMETRY_EPSILON);
           if (allThreadSpent) {
-            this.systems.effects.playGameOver();
-            this.systems.threadPhysics.setFeedback(
-              "All thread supplies are empty. The pattern is unfinished.",
-              "warning"
-            );
-            this._transitionTo(GameState.GAME_OVER);
+            this._finishLevel(false);
           }
         }
       }
