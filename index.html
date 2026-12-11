@@ -36,7 +36,8 @@
             </div>
             <button id="bobbin-activate" class="bobbin-activate-button" type="button" data-action="toggle-bobbin" aria-pressed="false" disabled>ACTIVATE BOBBIN</button>
           </div>
-          <p class="bobbin-rule">Seam routes must rebound off angled bumpers. A direct bobbin-to-seam line is not a solution.</p>
+          <p class="thread-control-note">Hold and drag on the terrace, or use the arrow keys to guide the loose end.</p>
+          <p class="bobbin-rule">Seam routes must rebound off angled bumpers; direct bobbin-to-seam lines are not valid. Bumper collision checks arrive in Phase 7.</p>
         </div>
       </section>
     </div>
@@ -71,7 +72,7 @@
                 <li><span class="control-key">MOUSE</span><span>Hover and click to select</span></li>
                 <li><span class="control-key">P / ESC IN GARDEN</span><span>Pause or resume the garden</span></li>
               </ul>
-              <p class="controls-note">Garden controls will arrive with the playable levels.</p>
+              <p class="controls-note">In the garden, activate a bobbin, then hold-drag or use the arrow keys to guide its loose thread.</p>
             </section>
 
             <section class="menu-info-section garden-preview" aria-labelledby="gardens-title">
@@ -88,7 +89,7 @@
         <section id="level-select-view" class="level-select-view" aria-labelledby="level-select-title" hidden>
           <p class="menu-eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> YOUR NEXT LITTLE ADVENTURE</p>
           <h2 id="level-select-title">CHOOSE YOUR GARDEN</h2>
-          <p class="level-intro">Choose one of two unique terraces. Puzzle gameplay is not implemented yet.</p>
+          <p class="level-intro">Choose one of two unique terraces. Thread movement is a preview; puzzle objectives are not implemented yet.</p>
           <div class="level-options">
             <button class="level-choice" type="button" data-level="1">
               <span class="level-number">LEVEL 1</span>
@@ -114,7 +115,7 @@
             <strong>The objective</strong>
             <span>Guide thread through each miniature garden, discovering a route that completes its pattern while making thoughtful use of your supply.</span>
           </p>
-          <p class="instructions-note">These are the planned puzzle goals. Threading and level gameplay are not implemented yet.</p>
+          <p class="instructions-note">Thread movement is a preview. Seam targets and angled-bumper collision rules are not implemented yet.</p>
           <div class="state-actions">
             <button id="instructions-back" class="menu-button menu-button-secondary" type="button" data-action="return-from-instructions">BACK</button>
             <button id="instructions-level-select" class="menu-button menu-button-primary" type="button" data-action="show-levels">CHOOSE A GARDEN <span class="button-arrow" aria-hidden="true">→</span></button>

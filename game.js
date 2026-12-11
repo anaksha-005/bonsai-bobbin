@@ -58,6 +58,13 @@
     ]
   });
 
+  const THREAD_MOVE_SPEED = 260;
+  const THREAD_POINT_SPACING = 8;
+
+  function formatThreadUnits(value) {
+    return String(Math.floor(value + 0.0001));
+  }
+
   class StateManager {
     constructor(initialState = GameState.MAIN_MENU, onStateChange = () => {}) {
       if (!Object.values(GameState).includes(initialState)) {
@@ -247,6 +254,7 @@
         radius: 29,
         threadCapacity: bobbin.capacity,
         remainingThread: bobbin.capacity,
+        threadLength: 0,
         isActive: false,
         threadColor: bobbin.color,
         connectedNodeIds: []
@@ -277,7 +285,7 @@
 
     toggleSelectedActivation() {
       const bobbin = this.getSelectedBobbin();
-      if (!bobbin) {
+      if (!bobbin || (!bobbin.isActive && bobbin.remainingThread <= 0)) {
         return null;
       }
       bobbin.isActive = !bobbin.isActive;
@@ -413,22 +421,264 @@
     constructor() {
       super("ThreadResourceSystem");
       this.threadLength = 0;
-      this.maxThreadLength = 100;
+      this.maxThreadLength = 0;
+      this.remainingThread = 0;
+      this.bobbinId = null;
     }
 
     reset() {
-      this.threadLength = this.maxThreadLength;
+      this.threadLength = 0;
+      this.maxThreadLength = 0;
+      this.remainingThread = 0;
+      this.bobbinId = null;
+    }
+
+    bindBobbin(bobbin) {
+      this.bobbinId = bobbin.id;
+      this.threadLength = bobbin.threadLength;
+      this.maxThreadLength = bobbin.threadCapacity;
+      this.remainingThread = bobbin.remainingThread;
+    }
+
+    consume(bobbin, requestedLength) {
+      if (this.bobbinId !== bobbin.id) {
+        this.bindBobbin(bobbin);
+      }
+
+      const consumed = Math.min(
+        Math.max(0, requestedLength),
+        Math.max(0, bobbin.remainingThread)
+      );
+      if (consumed === 0) {
+        return 0;
+      }
+
+      bobbin.remainingThread = Math.max(0, bobbin.remainingThread - consumed);
+      bobbin.threadLength += consumed;
+      this.threadLength = bobbin.threadLength;
+      this.remainingThread = bobbin.remainingThread;
+      this.maxThreadLength = bobbin.threadCapacity;
+      return consumed;
     }
   }
 
   class ThreadPhysicsSystem extends BaseSystem {
     constructor() {
       super("ThreadPhysicsSystem");
-      this.segments = [];
+      this.threads = new Map();
+      this.resourceChanged = false;
     }
 
     reset() {
-      this.segments = [];
+      this.threads.clear();
+      this.resourceChanged = false;
+    }
+
+    activateBobbin(bobbin) {
+      const thread = this._getOrCreateThread(bobbin);
+      thread.isActive = true;
+    }
+
+    deactivateBobbin(bobbin) {
+      const thread = this.threads.get(bobbin.id);
+      if (thread) {
+        thread.isActive = false;
+      }
+    }
+
+    _getOrCreateThread(bobbin) {
+      let thread = this.threads.get(bobbin.id);
+      if (!thread) {
+        const anchor = {
+          x: bobbin.position.x,
+          y: bobbin.position.y - bobbin.radius * 0.78
+        };
+        thread = {
+          id: `thread-${bobbin.id}`,
+          bobbinId: bobbin.id,
+          points: [anchor],
+          tip: { ...anchor },
+          length: bobbin.threadLength,
+          remainingLength: bobbin.remainingThread,
+          capacity: bobbin.threadCapacity,
+          threadColor: bobbin.threadColor,
+          isActive: bobbin.isActive
+        };
+        this.threads.set(bobbin.id, thread);
+      }
+      return thread;
+    }
+
+    update(dt, context) {
+      this.resourceChanged = false;
+      if (!context.state.is(GameState.PLAYING)) {
+        return;
+      }
+
+      const bobbin = context.systems.bobbinArrays.getSelectedBobbin();
+      if (!bobbin || !bobbin.isActive) {
+        return;
+      }
+
+      const thread = this._getOrCreateThread(bobbin);
+      thread.isActive = true;
+      context.systems.threadResources.bindBobbin(bobbin);
+
+      const input = context.input;
+      const pointer = input.pointer;
+      let target = null;
+      if (pointer.isDown) {
+        target = {
+          x: Math.max(8, Math.min(GAME_CONFIG.BASE_WIDTH - 8, pointer.x)),
+          y: Math.max(8, Math.min(GAME_CONFIG.BASE_HEIGHT - 8, pointer.y))
+        };
+      } else {
+        const keys = input.keysDown;
+        let dx = Number(keys.has("ArrowRight") || keys.has("KeyD"))
+          - Number(keys.has("ArrowLeft") || keys.has("KeyA"));
+        let dy = Number(keys.has("ArrowDown") || keys.has("KeyS"))
+          - Number(keys.has("ArrowUp") || keys.has("KeyW"));
+        const directionLength = Math.hypot(dx, dy);
+        if (directionLength > 0) {
+          dx /= directionLength;
+          dy /= directionLength;
+          target = {
+            x: thread.tip.x + dx * THREAD_MOVE_SPEED * dt,
+            y: thread.tip.y + dy * THREAD_MOVE_SPEED * dt
+          };
+        }
+      }
+
+      if (!target) {
+        return;
+      }
+
+      const dx = target.x - thread.tip.x;
+      const dy = target.y - thread.tip.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 0.01) {
+        return;
+      }
+
+      const requestedLength = Math.min(distance, THREAD_MOVE_SPEED * dt);
+      const previousRemaining = bobbin.remainingThread;
+      const consumed = context.systems.threadResources.consume(bobbin, requestedLength);
+      if (consumed === 0) {
+        return;
+      }
+
+      thread.tip = {
+        x: thread.tip.x + dx / distance * consumed,
+        y: thread.tip.y + dy / distance * consumed
+      };
+      thread.length = bobbin.threadLength;
+      thread.remainingLength = bobbin.remainingThread;
+
+      const lastPoint = thread.points[thread.points.length - 1];
+      if (
+        Math.hypot(thread.tip.x - lastPoint.x, thread.tip.y - lastPoint.y) >= THREAD_POINT_SPACING ||
+        bobbin.remainingThread === 0
+      ) {
+        thread.points.push({ ...thread.tip });
+      }
+      this.resourceChanged =
+        Math.floor(previousRemaining + 0.0001) !== Math.floor(bobbin.remainingThread + 0.0001);
+    }
+
+    render(ctx, context) {
+      if (!context.state.is(GameState.PLAYING)) {
+        return;
+      }
+
+      const bobbins = context.systems.bobbinArrays.bobbins;
+      this.threads.forEach((thread) => {
+        const bobbin = bobbins.find((candidate) => candidate.id === thread.bobbinId);
+        if (!bobbin) {
+          return;
+        }
+        this._renderThread(ctx, thread, bobbin);
+        this._renderWinding(ctx, thread, bobbin);
+      });
+    }
+
+    _renderThread(ctx, thread, bobbin) {
+      if (thread.length <= 0) {
+        return;
+      }
+
+      const route = thread.points.concat(thread.tip);
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(route[0].x, route[0].y);
+      for (let index = 1; index < route.length - 1; index += 1) {
+        const point = route[index];
+        const next = route[index + 1];
+        ctx.quadraticCurveTo(
+          point.x,
+          point.y,
+          (point.x + next.x) * 0.5,
+          (point.y + next.y) * 0.5
+        );
+      }
+      const tip = route[route.length - 1];
+      ctx.lineTo(tip.x, tip.y);
+
+      ctx.shadowColor = "rgba(35, 38, 28, 0.72)";
+      ctx.shadowBlur = 5;
+      ctx.strokeStyle = "rgba(40, 43, 33, 0.72)";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.shadowBlur = thread.isActive ? 5 : 1;
+      ctx.strokeStyle = thread.threadColor;
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255, 246, 220, 0.72)";
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      ctx.fillStyle = thread.threadColor;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 248, 226, 0.92)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _renderWinding(ctx, thread, bobbin) {
+      if (thread.length <= 0) {
+        return;
+      }
+
+      const turnProgress = Math.min(5, thread.length / (thread.capacity / 5));
+      const windingTurns = Math.ceil(turnProgress);
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = thread.threadColor;
+      ctx.shadowColor = thread.threadColor;
+      ctx.shadowBlur = thread.isActive ? 5 : 2;
+      for (let turn = 0; turn < windingTurns; turn += 1) {
+        const progress = Math.min(1, turnProgress - turn);
+        const radius = bobbin.radius * 0.82 - turn * 2.7;
+        if (progress <= 0 || radius <= bobbin.radius * 0.32) {
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(
+          bobbin.position.x,
+          bobbin.position.y - 1,
+          radius,
+          -Math.PI * 0.5,
+          -Math.PI * 0.5 + Math.PI * 2 * progress
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
@@ -643,7 +893,14 @@
         "restart-complete": () => this._restartLevel(),
         "restart-game-over": () => this._restartLevel(),
         "toggle-bobbin": () => {
-          if (this.systems.bobbinArrays.toggleSelectedActivation()) {
+          const bobbin = this.systems.bobbinArrays.toggleSelectedActivation();
+          if (bobbin) {
+            if (bobbin.isActive) {
+              this.systems.threadPhysics.activateBobbin(bobbin);
+            } else {
+              this.systems.threadPhysics.deactivateBobbin(bobbin);
+            }
+            this.systems.threadResources.bindBobbin(bobbin);
             this._updateBobbinHud();
           }
         }
@@ -739,14 +996,21 @@
         return;
       }
 
-      this.menu.bobbinName.textContent = `${selected.label} · ${selected.isActive ? "ACTIVE" : "READY"}`;
-      this.menu.bobbinDetail.textContent = `Thread remaining: ${selected.remainingThread} / ${selected.threadCapacity}`;
+      const status = selected.remainingThread <= 0
+        ? (selected.isActive ? "EMPTY" : "DEPLETED")
+        : (selected.isActive ? "ACTIVE" : "READY");
+      this.menu.bobbinName.textContent = `${selected.label} · ${status}`;
+      this.menu.bobbinDetail.textContent =
+        `Thread laid: ${formatThreadUnits(selected.threadLength)} · ` +
+        `spool: ${formatThreadUnits(selected.remainingThread)} / ${selected.threadCapacity}`;
       this.menu.bobbinMeter.hidden = false;
       this.menu.bobbinMeter.setAttribute("aria-valuemax", String(selected.threadCapacity));
       this.menu.bobbinMeter.setAttribute("aria-valuenow", String(selected.remainingThread));
       this.menu.bobbinMeterFill.style.width = `${(selected.remainingThread / selected.threadCapacity) * 100}%`;
-      activateButton.disabled = false;
-      activateButton.textContent = selected.isActive ? "DEACTIVATE BOBBIN" : "ACTIVATE BOBBIN";
+      activateButton.disabled = selected.remainingThread <= 0 && !selected.isActive;
+      activateButton.textContent = selected.isActive
+        ? "DEACTIVATE BOBBIN"
+        : (selected.remainingThread <= 0 ? "SPOOL EMPTY" : "ACTIVATE BOBBIN");
       activateButton.setAttribute("aria-pressed", String(selected.isActive));
     }
 
@@ -881,6 +1145,9 @@
             system.update(dt, context);
           }
         });
+        if (this.systems.threadPhysics.resourceChanged) {
+          this._updateBobbinHud();
+        }
       }
     }
 
