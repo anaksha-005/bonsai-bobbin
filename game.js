@@ -72,8 +72,8 @@
       fullName: "Knot Challenge – Advanced Terrace",
       subtitle: "Advanced Terrace",
       environment: "knot-terrace",
-      objective: "Connect all three Knot Blossom nodes using angled rebounds while avoiding overgrowing branch knots.",
-      guidance: "Four bobbins have separate supplies. Watch amber knot warnings, reroute or switch before a knot blocks the path.",
+      objective: "Connect all three Knot Blossom nodes using angled rebounds while conserving four independent spools.",
+      guidance: "Watch each thread meter and the amber knot warnings. Save larger spools for longer detours; switch before supplies run low.",
       terraces: [
         {
           points: [[38, 440], [226, 398], [414, 438], [414, 478], [226, 520], [38, 480]],
@@ -170,6 +170,7 @@
   });
 
   const THREAD_MOVE_SPEED = 260;
+  const LOW_THREAD_RATIO = 0.25;
   const THREAD_POINT_SPACING = 8;
   const THREAD_COLLISION_RADIUS = 2.5;
   const COLLISION_EPSILON = 0.6;
@@ -509,12 +510,14 @@
       const radius = bobbin.radius;
       const isDepleted = bobbin.remainingThread <= GEOMETRY_EPSILON;
       const isRouted = bobbin.connectedNodeIds.length > 0;
+      const isLowThread = !isDepleted &&
+        bobbin.remainingThread <= bobbin.threadCapacity * LOW_THREAD_RATIO;
       const status = isRouted
         ? "ROUTED"
-        : (isDepleted ? "EMPTY" : (bobbin.isActive ? "ACTIVE" : "READY"));
+        : (isDepleted ? "EMPTY" : (isLowThread ? "LOW" : (bobbin.isActive ? "ACTIVE" : "READY")));
       const statusColor = isRouted
         ? "#9dc984"
-        : (isDepleted ? "#e28b73" : (bobbin.isActive ? "#a5d080" : "#b9b49b"));
+        : (isDepleted ? "#e28b73" : (isLowThread ? "#e3ad52" : (bobbin.isActive ? "#a5d080" : "#b9b49b")));
       ctx.save();
       ctx.translate(x, y);
 
@@ -679,16 +682,22 @@
         this.bindBobbin(bobbin);
       }
 
-      const consumed = Math.min(
-        Math.max(0, requestedLength),
-        Math.max(0, bobbin.remainingThread)
+      const capacity = Math.max(0, bobbin.threadCapacity);
+      const threadLength = Math.max(0, Math.min(capacity, bobbin.threadLength));
+      const available = Math.max(
+        0,
+        Math.min(capacity - threadLength, bobbin.remainingThread)
       );
+      const consumed = Math.min(Math.max(0, requestedLength), available);
       if (consumed === 0) {
         return 0;
       }
 
-      bobbin.remainingThread = Math.max(0, bobbin.remainingThread - consumed);
-      bobbin.threadLength += consumed;
+      bobbin.threadLength = Math.min(capacity, threadLength + consumed);
+      bobbin.remainingThread = Math.max(
+        0,
+        Math.min(capacity - bobbin.threadLength, available - consumed)
+      );
       this.threadLength = bobbin.threadLength;
       this.remainingThread = bobbin.remainingThread;
       this.maxThreadLength = bobbin.threadCapacity;
@@ -832,7 +841,11 @@
 
     _advanceThread(thread, bobbin, movement, context) {
       const requestedLength = Math.hypot(movement.x, movement.y);
-      const movementLength = Math.min(requestedLength, bobbin.remainingThread);
+      const availableThread = Math.max(
+        0,
+        Math.min(bobbin.remainingThread, bobbin.threadCapacity - bobbin.threadLength)
+      );
+      const movementLength = Math.min(requestedLength, availableThread);
       if (movementLength <= GEOMETRY_EPSILON) {
         return;
       }
@@ -967,12 +980,21 @@
           `${bobbin.label} spool empty. Select another bobbin to continue.`,
           "warning"
         );
+      } else if (
+        previousRemaining > bobbin.threadCapacity * LOW_THREAD_RATIO &&
+        bobbin.remainingThread <= bobbin.threadCapacity * LOW_THREAD_RATIO
+      ) {
+        this.setFeedback(
+          `${bobbin.label} is low on thread. Switch bobbins or shorten the route.`,
+          "warning",
+          3.5
+        );
       }
       this._recordPoint(thread, thread.tip);
       this.resourceChanged =
         Math.floor(previousRemaining + 0.0001) !== Math.floor(bobbin.remainingThread + 0.0001);
-      if (consumed === 0 && travelledLength > 0) {
-        throw new Error("Thread movement exceeded the bobbin's remaining supply.");
+      if (Math.abs(consumed - travelledLength) > GEOMETRY_EPSILON) {
+        throw new Error("Thread movement did not match the bobbin's available supply.");
       }
     }
 
@@ -2082,19 +2104,27 @@
       }
 
       const thread = this.systems.threadPhysics.threads.get(selected.id);
+      const isLowThread = selected.remainingThread > GEOMETRY_EPSILON &&
+        selected.remainingThread <= selected.threadCapacity * LOW_THREAD_RATIO;
       const status = thread && thread.isConnected
         ? "ROUTED"
         : (selected.remainingThread <= 0
         ? (selected.isActive ? "EMPTY" : "DEPLETED")
-        : (selected.isActive ? "ACTIVE" : "READY"));
+        : (isLowThread ? "LOW THREAD" : (selected.isActive ? "ACTIVE" : "READY")));
       this.menu.bobbinName.textContent = `${selected.label} · ${status}`;
       this.menu.bobbinDetail.textContent =
         `Thread laid: ${formatThreadUnits(selected.threadLength)} · rebounds: ${thread ? thread.reboundCount : 0} · ` +
         `spool: ${formatThreadUnits(selected.remainingThread)} / ${selected.threadCapacity}`;
       this.menu.bobbinMeter.hidden = false;
+      this.menu.bobbinMeter.dataset.level = isLowThread
+        ? "low"
+        : (selected.remainingThread <= GEOMETRY_EPSILON ? "empty" : "normal");
       this.menu.bobbinMeter.setAttribute("aria-valuemax", String(selected.threadCapacity));
       this.menu.bobbinMeter.setAttribute("aria-valuenow", String(selected.remainingThread));
-      this.menu.bobbinMeterFill.style.width = `${(selected.remainingThread / selected.threadCapacity) * 100}%`;
+      const remainingPercent = selected.threadCapacity > 0
+        ? Math.max(0, Math.min(100, (selected.remainingThread / selected.threadCapacity) * 100))
+        : 0;
+      this.menu.bobbinMeterFill.style.width = `${remainingPercent}%`;
       activateButton.disabled = Boolean(thread && thread.isConnected) ||
         (selected.remainingThread <= 0 && !selected.isActive);
       activateButton.textContent = thread && thread.isConnected

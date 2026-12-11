@@ -209,6 +209,16 @@ body {
   transition: width 180ms ease;
 }
 
+.bobbin-meter[data-level="low"] span {
+  background: linear-gradient(90deg, #c98545, #ebbd67);
+  box-shadow: 0 0 8px rgba(235, 189, 103, 0.48);
+}
+
+.bobbin-meter[data-level="empty"] span {
+  background: #d67662;
+  box-shadow: none;
+}
+
 .bobbin-activate-button {
   justify-self: start;
   min-height: 27px;
