@@ -72,8 +72,8 @@
       fullName: "Knot Challenge – Advanced Terrace",
       subtitle: "Advanced Terrace",
       environment: "knot-terrace",
-      objective: "Connect all three Knot Blossom nodes using angled bumper rebounds.",
-      guidance: "Four bobbins have separate supplies. Switching preserves each laid path and spool; use a new bobbin to continue.",
+      objective: "Connect all three Knot Blossom nodes using angled rebounds while avoiding overgrowing branch knots.",
+      guidance: "Four bobbins have separate supplies. Watch amber knot warnings, reroute or switch before a knot blocks the path.",
       terraces: [
         {
           points: [[38, 440], [226, 398], [414, 438], [414, 478], [226, 520], [38, 480]],
@@ -100,6 +100,44 @@
         { x: 455, y: 354, radius: 32 },
         { x: 650, y: 347, radius: 29 },
         { x: 850, y: 354, radius: 32 }
+      ],
+      branchKnots: [
+        {
+          id: "overgrowth-west",
+          label: "West Branch Knot",
+          root: { x: 454, y: 390 },
+          destination: { x: 500, y: 474 },
+          growthRate: 8,
+          warningAt: 50,
+          activeAt: 74,
+          initialRadius: 6,
+          maxRadius: 23,
+          startDelay: 0
+        },
+        {
+          id: "overgrowth-center",
+          label: "Center Branch Knot",
+          root: { x: 650, y: 386 },
+          destination: { x: 658, y: 474 },
+          growthRate: 7.6,
+          warningAt: 44,
+          activeAt: 68,
+          initialRadius: 6,
+          maxRadius: 22,
+          startDelay: 4
+        },
+        {
+          id: "overgrowth-east",
+          label: "East Branch Knot",
+          root: { x: 872, y: 388 },
+          destination: { x: 850, y: 460 },
+          growthRate: 7.5,
+          warningAt: 38,
+          activeAt: 58,
+          initialRadius: 6,
+          maxRadius: 23,
+          startDelay: 8
+        }
       ],
       bobbins: [
         { id: "knot-west", label: "Bobbin 01", x: 328, y: 564, capacity: 96, color: "#b86f54" },
@@ -189,6 +227,22 @@
     return dotProduct(movement, normal) < -GEOMETRY_EPSILON
       ? { time, point, normal }
       : null;
+  }
+
+  function distanceToSegment(point, start, end) {
+    const segment = { x: end.x - start.x, y: end.y - start.y };
+    const lengthSquared = dotProduct(segment, segment);
+    if (lengthSquared <= GEOMETRY_EPSILON * GEOMETRY_EPSILON) {
+      return Math.hypot(point.x - start.x, point.y - start.y);
+    }
+
+    const fromStart = { x: point.x - start.x, y: point.y - start.y };
+    const projection = Math.max(0, Math.min(1, dotProduct(fromStart, segment) / lengthSquared));
+    const closest = {
+      x: start.x + segment.x * projection,
+      y: start.y + segment.y * projection
+    };
+    return Math.hypot(point.x - closest.x, point.y - closest.y);
   }
 
   class StateManager {
@@ -791,18 +845,26 @@
       const previousRemaining = bobbin.remainingThread;
       const bumperSystem = context.systems.angledBumpers;
       const targetSystem = context.systems.seamObjectives;
+      const knotSystem = context.systems.branchKnots;
 
       while (Math.hypot(remaining.x, remaining.y) > GEOMETRY_EPSILON) {
         const bumperHit = bumperSystem.findEarliestCollision(position, remaining);
         const targetHit = targetSystem.findEarliestHit(position, remaining);
+        const knotHit = knotSystem.findEarliestCollision(position, remaining);
         const remainingLength = Math.hypot(remaining.x, remaining.y);
 
-        if (targetHit && (!bumperHit || targetHit.time < bumperHit.time)) {
+        if (
+          targetHit &&
+          (!bumperHit || targetHit.time < bumperHit.time) &&
+          (!knotHit || targetHit.time < knotHit.time)
+        ) {
           const hitDistance = remainingLength * targetHit.time;
+          const previousPosition = { ...position };
           position = {
             x: position.x + remaining.x / remainingLength * hitDistance,
             y: position.y + remaining.y / remainingLength * hitDistance
           };
+          this._notifyKnotAvoidance(previousPosition, position, bobbin, knotSystem);
           travelledLength += hitDistance;
           this._recordPoint(thread, position, true);
           thread.blockedTargetId = targetHit.target.id;
@@ -831,12 +893,32 @@
           break;
         }
 
+        if (
+          knotHit &&
+          (!bumperHit || knotHit.time < bumperHit.time) &&
+          (!targetHit || knotHit.time <= targetHit.time)
+        ) {
+          const hitDistance = remainingLength * knotHit.time;
+          position = { ...knotHit.point };
+          travelledLength += hitDistance;
+          this._recordPoint(thread, position, true);
+          knotSystem.recordImpact(knotHit.hazard, bobbin.id, position);
+          this.setFeedback(
+            `${knotHit.hazard.label} blocks this path. Steer around its danger zone or switch bobbins.`,
+            "warning"
+          );
+          remaining = { x: 0, y: 0 };
+          break;
+        }
+
         if (bumperHit) {
           const hitDistance = remainingLength * bumperHit.time;
+          const previousPosition = { ...position };
           position = {
             x: position.x + remaining.x / remainingLength * hitDistance,
             y: position.y + remaining.y / remainingLength * hitDistance
           };
+          this._notifyKnotAvoidance(previousPosition, position, bobbin, knotSystem);
           travelledLength += hitDistance;
           this._recordPoint(thread, position, true);
           thread.reboundCount += 1;
@@ -864,8 +946,10 @@
           continue;
         }
 
+        const previousPosition = { ...position };
         position.x += remaining.x;
         position.y += remaining.y;
+        this._notifyKnotAvoidance(previousPosition, position, bobbin, knotSystem);
         travelledLength += remainingLength;
         remaining = { x: 0, y: 0 };
       }
@@ -889,6 +973,16 @@
         Math.floor(previousRemaining + 0.0001) !== Math.floor(bobbin.remainingThread + 0.0001);
       if (consumed === 0 && travelledLength > 0) {
         throw new Error("Thread movement exceeded the bobbin's remaining supply.");
+      }
+    }
+
+    _notifyKnotAvoidance(start, end, bobbin, knotSystem) {
+      const hazard = knotSystem.findAvoidedHazard(start, end, bobbin.id);
+      if (hazard) {
+        this.setFeedback(
+          `Thread cleared ${hazard.label}'s danger zone.`,
+          "success"
+        );
       }
     }
 
@@ -1353,11 +1447,312 @@
   class BranchKnotHazardSystem extends BaseSystem {
     constructor() {
       super("BranchKnotHazardSystem");
+      this.level = 1;
       this.hazards = [];
     }
 
+    setLevel(level) {
+      if (!LEVEL_CONFIGS[level]) {
+        throw new Error(`No branch-knot layout configured for level ${level}.`);
+      }
+      this.level = level;
+      this.reset();
+    }
+
     reset() {
-      this.hazards = [];
+      const layouts = LEVEL_CONFIGS[this.level].branchKnots || [];
+      this.hazards = layouts.map((layout) => {
+        const maxGrowthLength = Math.hypot(
+          layout.destination.x - layout.root.x,
+          layout.destination.y - layout.root.y
+        );
+        if (
+          maxGrowthLength <= GEOMETRY_EPSILON ||
+          layout.warningAt >= layout.activeAt ||
+          layout.activeAt > maxGrowthLength ||
+          layout.initialRadius <= 0 ||
+          layout.maxRadius < layout.initialRadius ||
+          layout.growthRate <= 0
+        ) {
+          throw new Error(`Invalid growth configuration for branch knot ${layout.id}.`);
+        }
+        return {
+          ...layout,
+          rootPosition: { ...layout.root },
+          destination: { ...layout.destination },
+          position: { ...layout.root },
+          maxGrowthLength,
+          growthLength: 0,
+          radius: layout.initialRadius,
+          size: layout.initialRadius * 2,
+          elapsed: 0,
+          growthState: layout.startDelay > 0 ? "dormant" : "growing",
+          isActive: false,
+          flashTime: 0,
+          impactCount: 0,
+          lastImpact: null,
+          blockedBobbinIds: new Set(),
+          avoidedBobbinIds: new Set()
+        };
+      });
+    }
+
+    update(dt, context) {
+      if (this.level !== 2 || !context.state.is(GameState.PLAYING)) {
+        return;
+      }
+
+      this.hazards.forEach((hazard) => {
+        hazard.flashTime = Math.max(0, hazard.flashTime - dt);
+        const previousState = hazard.growthState;
+        hazard.elapsed += dt;
+        const growthTime = Math.max(0, hazard.elapsed - hazard.startDelay);
+        hazard.growthLength = Math.min(
+          hazard.maxGrowthLength,
+          growthTime * hazard.growthRate
+        );
+        const progress = hazard.growthLength / hazard.maxGrowthLength;
+        hazard.position = {
+          x: hazard.rootPosition.x + (hazard.destination.x - hazard.rootPosition.x) * progress,
+          y: hazard.rootPosition.y + (hazard.destination.y - hazard.rootPosition.y) * progress
+        };
+        hazard.radius = hazard.initialRadius + (hazard.maxRadius - hazard.initialRadius) * progress;
+        hazard.size = hazard.radius * 2;
+        hazard.isActive = hazard.growthLength >= hazard.activeAt;
+
+        if (hazard.elapsed < hazard.startDelay) {
+          hazard.growthState = "dormant";
+        } else if (hazard.isActive) {
+          hazard.growthState = "active";
+        } else if (hazard.growthLength >= hazard.warningAt) {
+          hazard.growthState = "warning";
+        } else {
+          hazard.growthState = "growing";
+        }
+
+        if (hazard.growthState !== previousState && hazard.growthState === "warning") {
+          const warningSeconds = Math.ceil(
+            (hazard.activeAt - hazard.growthLength) / hazard.growthRate
+          );
+          context.systems.threadPhysics.setFeedback(
+            `${hazard.label} is approaching the terrace. Reroute or switch bobbins; danger in about ${warningSeconds}s.`,
+            "warning",
+            4
+          );
+        } else if (hazard.growthState !== previousState && hazard.growthState === "active") {
+          context.systems.threadPhysics.setFeedback(
+            `${hazard.label} is active. Its marked danger zone blocks moving thread.`,
+            "warning",
+            4
+          );
+        }
+      });
+    }
+
+    findEarliestCollision(start, movement) {
+      if (this.level !== 2) {
+        return null;
+      }
+      let earliestHit = null;
+      this.hazards.forEach((hazard) => {
+        if (!hazard.isActive) {
+          return;
+        }
+        const hit = findCircleEntry(
+          start,
+          movement,
+          hazard.position,
+          hazard.radius + THREAD_COLLISION_RADIUS
+        );
+        if (hit && (!earliestHit || hit.time < earliestHit.time)) {
+          earliestHit = { ...hit, hazard };
+        }
+      });
+      return earliestHit;
+    }
+
+    findAvoidedHazard(start, end, bobbinId) {
+      if (this.level !== 2) {
+        return null;
+      }
+      for (const hazard of this.hazards) {
+        if (!hazard.isActive || hazard.avoidedBobbinIds.has(bobbinId)) {
+          continue;
+        }
+        const contactRadius = hazard.radius + THREAD_COLLISION_RADIUS;
+        const closestDistance = distanceToSegment(hazard.position, start, end);
+        if (
+          closestDistance >= contactRadius - COLLISION_EPSILON &&
+          closestDistance <= contactRadius + 22
+        ) {
+          hazard.avoidedBobbinIds.add(bobbinId);
+          hazard.blockedBobbinIds.delete(bobbinId);
+          return hazard;
+        }
+      }
+      return null;
+    }
+
+    recordImpact(hazard, bobbinId, point) {
+      hazard.flashTime = 0.55;
+      hazard.impactCount += 1;
+      hazard.lastImpact = { ...point };
+      hazard.blockedBobbinIds.add(bobbinId);
+      hazard.avoidedBobbinIds.delete(bobbinId);
+    }
+
+    render(ctx, context) {
+      if (this.level !== 2 || !context.state.is(GameState.PLAYING)) {
+        return;
+      }
+      this.hazards.forEach((hazard) => this._renderHazard(ctx, hazard, context.state.stateTime));
+    }
+
+    _renderHazard(ctx, hazard, time) {
+      const { rootPosition: root, position: tip } = hazard;
+      const isWarning = hazard.growthState === "warning";
+      const isDangerous = hazard.isActive;
+      const statusColor = isDangerous ? "#e8836b" : "#e4c579";
+
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      ctx.strokeStyle = "rgba(35, 29, 24, 0.3)";
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(root.x + 2, root.y + 4);
+      ctx.quadraticCurveTo(
+        root.x + (tip.x - root.x) * 0.55 - 8,
+        root.y + (tip.y - root.y) * 0.55,
+        tip.x + 2,
+        tip.y + 4
+      );
+      ctx.stroke();
+
+      ctx.strokeStyle = "#493729";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(root.x, root.y);
+      ctx.quadraticCurveTo(
+        root.x + (tip.x - root.x) * 0.55 + 7,
+        root.y + (tip.y - root.y) * 0.55,
+        tip.x,
+        tip.y
+      );
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(209, 166, 103, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(root.x - 1, root.y);
+      ctx.quadraticCurveTo(
+        root.x + (tip.x - root.x) * 0.55 + 6,
+        root.y + (tip.y - root.y) * 0.55 - 1,
+        tip.x - 1,
+        tip.y - 2
+      );
+      ctx.stroke();
+
+      if (isWarning || isDangerous) {
+        const zoneRadius = isDangerous
+          ? hazard.radius + THREAD_COLLISION_RADIUS
+          : hazard.radius + 20;
+        ctx.fillStyle = isDangerous
+          ? "rgba(220, 99, 73, 0.15)"
+          : "rgba(236, 195, 91, 0.1)";
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, zoneRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isDangerous
+          ? "rgba(244, 132, 105, 0.9)"
+          : "rgba(250, 220, 132, 0.88)";
+        ctx.lineWidth = isDangerous ? 2 : 1.5;
+        ctx.setLineDash(isDangerous ? [] : [5, 5]);
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, zoneRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (hazard.flashTime > 0) {
+        ctx.globalAlpha = hazard.flashTime / 0.55;
+        ctx.shadowColor = "#ffb17a";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#fff0bc";
+        ctx.beginPath();
+        ctx.arc(
+          hazard.lastImpact.x,
+          hazard.lastImpact.y,
+          6 + (0.55 - hazard.flashTime) * 7,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+      }
+
+      const knotGlow = ctx.createRadialGradient(
+        tip.x,
+        tip.y,
+        1,
+        tip.x,
+        tip.y,
+        hazard.radius + 12
+      );
+      knotGlow.addColorStop(0, isDangerous ? "rgba(232, 131, 107, 0.36)" : "rgba(231, 205, 132, 0.28)");
+      knotGlow.addColorStop(1, "rgba(231, 205, 132, 0)");
+      ctx.fillStyle = knotGlow;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, hazard.radius + 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#6b5034";
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, hazard.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = statusColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, hazard.radius * 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(239, 211, 157, 0.9)";
+      ctx.lineWidth = Math.max(1.5, hazard.radius * 0.12);
+      ctx.beginPath();
+      ctx.ellipse(
+        tip.x,
+        tip.y,
+        hazard.radius * 0.52,
+        hazard.radius * 0.28,
+        Math.sin(time + hazard.elapsed) * 0.18,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(
+        tip.x,
+        tip.y,
+        hazard.radius * 0.24,
+        hazard.radius * 0.56,
+        Math.cos(time + hazard.elapsed) * 0.16,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+
+      if (isWarning || isDangerous) {
+        ctx.fillStyle = statusColor;
+        ctx.font = "700 8px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(
+          isDangerous ? "DANGER" : "GROWING",
+          tip.x,
+          tip.y + hazard.radius + 5
+        );
+      }
+      ctx.restore();
     }
   }
 
@@ -1609,6 +2004,7 @@
       this.systems.bobbinArrays.setLevel(this.currentLevel);
       this.systems.angledBumpers.setLevel(this.currentLevel);
       this.systems.seamObjectives.setLevel(this.currentLevel);
+      this.systems.branchKnots.setLevel(this.currentLevel);
       this.resetAllSystems();
       this._transitionTo(GameState.PLAYING);
     }
