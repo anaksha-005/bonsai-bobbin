@@ -283,13 +283,17 @@
   }
 
   class InputManager {
-    constructor(canvas) {
+    constructor(canvas, isGameplayActive) {
       this.canvas = canvas;
+      this.isGameplayActive = isGameplayActive;
       this.keysDown = new Set();
       this.keysPressed = new Set();
       this.pointer = {
         x: GAME_CONFIG.BASE_WIDTH * 0.5,
         y: GAME_CONFIG.BASE_HEIGHT * 0.5,
+        pointerId: null,
+        clientX: null,
+        clientY: null,
         isDown: false,
         dragX: 0,
         dragY: 0,
@@ -303,6 +307,7 @@
       this._onPointerDown = this._onPointerDown.bind(this);
       this._onPointerMove = this._onPointerMove.bind(this);
       this._onPointerUp = this._onPointerUp.bind(this);
+      this._onPointerCancel = this._onPointerCancel.bind(this);
       this._onBlur = this._onBlur.bind(this);
     }
 
@@ -316,6 +321,7 @@
       this.canvas.addEventListener("pointerdown", this._onPointerDown);
       window.addEventListener("pointermove", this._onPointerMove);
       window.addEventListener("pointerup", this._onPointerUp);
+      window.addEventListener("pointercancel", this._onPointerCancel);
       this.bound = true;
     }
 
@@ -329,6 +335,7 @@
       this.canvas.removeEventListener("pointerdown", this._onPointerDown);
       window.removeEventListener("pointermove", this._onPointerMove);
       window.removeEventListener("pointerup", this._onPointerUp);
+      window.removeEventListener("pointercancel", this._onPointerCancel);
       this.bound = false;
     }
 
@@ -340,13 +347,32 @@
       const scaleX = GAME_CONFIG.BASE_WIDTH / rect.width;
       const scaleY = GAME_CONFIG.BASE_HEIGHT / rect.height;
       return {
-        x: (clientX - rect.left) * scaleX,
-        y: (clientY - rect.top) * scaleY
+        x: Math.max(0, Math.min(GAME_CONFIG.BASE_WIDTH, (clientX - rect.left) * scaleX)),
+        y: Math.max(0, Math.min(GAME_CONFIG.BASE_HEIGHT, (clientY - rect.top) * scaleY))
       };
     }
 
     _onKeyDown(event) {
-      if (THREAD_CONTROL_KEYS.has(event.code)) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (
+        target &&
+        (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))
+      ) {
+        return;
+      }
+      if (event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+      }
+
+      if (event.repeat) {
+        return;
+      }
+
+      const isMovementKey = THREAD_CONTROL_KEYS.has(event.code);
+      if (isMovementKey && !this.isGameplayActive()) {
+        return;
+      }
+      if (isMovementKey || (event.code === "Escape" && this.isGameplayActive())) {
         event.preventDefault();
       }
       if (!this.keysDown.has(event.code)) {
@@ -360,19 +386,30 @@
     }
 
     _onPointerDown(event) {
-      if (event.button !== 0) {
+      if (event.button !== 0 || event.isPrimary === false || this.pointer.isDown) {
         return;
       }
+      event.preventDefault();
+      this.canvas.focus({ preventScroll: true });
       const pos = this._toCanvasCoords(event.clientX, event.clientY);
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
+      this.pointer.pointerId = event.pointerId;
+      this.pointer.clientX = event.clientX;
+      this.pointer.clientY = event.clientY;
       this.pointer.isDown = true;
       this.pointer.dragX = 0;
       this.pointer.dragY = 0;
       this.pointer.justPressed = true;
+      if (this.canvas.setPointerCapture) {
+        this.canvas.setPointerCapture(event.pointerId);
+      }
     }
 
     _onPointerMove(event) {
+      if (this.pointer.isDown && event.pointerId !== this.pointer.pointerId) {
+        return;
+      }
       const pos = this._toCanvasCoords(event.clientX, event.clientY);
       if (this.pointer.isDown) {
         this.pointer.dragX += pos.x - this.pointer.x;
@@ -380,30 +417,63 @@
       }
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
+      this.pointer.clientX = event.clientX;
+      this.pointer.clientY = event.clientY;
     }
 
     _onPointerUp(event) {
+      if (this.pointer.isDown && event.pointerId !== this.pointer.pointerId) {
+        return;
+      }
       const pos = this._toCanvasCoords(event.clientX, event.clientY);
       if (this.pointer.isDown) {
         this.pointer.dragX += pos.x - this.pointer.x;
         this.pointer.dragY += pos.y - this.pointer.y;
+        this.pointer.justReleased = true;
       }
       this.pointer.x = pos.x;
       this.pointer.y = pos.y;
-      if (this.pointer.isDown) {
-        this.pointer.justReleased = true;
+      this.pointer.clientX = event.clientX;
+      this.pointer.clientY = event.clientY;
+      this.pointer.isDown = false;
+      this.pointer.pointerId = null;
+    }
+
+    _onPointerCancel(event) {
+      if (!this.pointer.isDown || event.pointerId !== this.pointer.pointerId) {
+        return;
       }
       this.pointer.isDown = false;
+      this.pointer.pointerId = null;
+      this.pointer.dragX = 0;
+      this.pointer.dragY = 0;
+      this.pointer.justReleased = false;
     }
 
     _onBlur() {
       this.keysDown.clear();
       this.keysPressed.clear();
       this.pointer.isDown = false;
+      this.pointer.pointerId = null;
+      this.pointer.clientX = null;
+      this.pointer.clientY = null;
       this.pointer.dragX = 0;
       this.pointer.dragY = 0;
       this.pointer.justPressed = false;
       this.pointer.justReleased = false;
+    }
+
+    syncPointerAfterResize() {
+      if (this.pointer.clientX === null || this.pointer.clientY === null) {
+        return;
+      }
+      const pos = this._toCanvasCoords(this.pointer.clientX, this.pointer.clientY);
+      this.pointer.x = pos.x;
+      this.pointer.y = pos.y;
+      if (this.pointer.isDown) {
+        this.pointer.dragX = 0;
+        this.pointer.dragY = 0;
+      }
     }
 
     wasKeyPressed(code) {
@@ -807,7 +877,9 @@
       thread.isActive = true;
       context.systems.threadResources.bindBobbin(bobbin);
 
-      const dragDistance = Math.hypot(pointer.dragX, pointer.dragY);
+      const dragDistance = pointer.isDown || pointer.justReleased
+        ? Math.hypot(pointer.dragX, pointer.dragY)
+        : 0;
       let movement = null;
       if (dragDistance > GEOMETRY_EPSILON) {
         const distance = Math.min(dragDistance, THREAD_MOVE_SPEED * dt);
@@ -836,6 +908,10 @@
 
       if (movement) {
         this._advanceThread(thread, bobbin, movement, context);
+      }
+      if (pointer.justReleased) {
+        pointer.dragX = 0;
+        pointer.dragY = 0;
       }
     }
 
@@ -2289,7 +2365,10 @@
       this.state = new StateManager(GameState.MAIN_MENU, () => this._syncMenuToState());
       this.currentLevel = null;
       this.outcome = null;
-      this.input = new InputManager(this.canvas);
+      this.input = new InputManager(
+        this.canvas,
+        () => this.state.is(GameState.PLAYING)
+      );
       this.systems = {
         playerInteraction: new PlayerInteractionSystem(),
         bobbinArrays: new BobbinArraySystem(),
@@ -2315,6 +2394,7 @@
       this._onMenuClick = this._onMenuClick.bind(this);
       this._updateBobbinInteraction = this._updateBobbinInteraction.bind(this);
       this._menuControlsBound = false;
+      this.lastControlActionAt = new Map();
     }
 
     init() {
@@ -2357,6 +2437,23 @@
       const button = event.target.closest("button");
       if (!button || (!this.menu.screen.contains(button) && !this.menu.playHud.contains(button))) {
         return;
+      }
+      const actionName = button.dataset.action;
+      const actionGroup = actionName === "pause-game" || actionName === "resume-game"
+        ? "pause-resume"
+        : actionName;
+      if (["toggle-bobbin", "toggle-sound", "pause-resume"].includes(actionGroup)) {
+        if (event.detail > 1) {
+          return;
+        }
+        const now = performance.now();
+        const lastActionAt = this.lastControlActionAt.has(actionGroup)
+          ? this.lastControlActionAt.get(actionGroup)
+          : -Infinity;
+        if (now - lastActionAt < 180) {
+          return;
+        }
+        this.lastControlActionAt.set(actionGroup, now);
       }
       if (button.dataset.action === "toggle-sound") {
         const enabled = !this.systems.effects.soundEnabled;
@@ -2780,6 +2877,7 @@
         } else if (this.state.is(GameState.PAUSED)) {
           this._transitionTo(GameState.PLAYING);
         }
+        return;
       }
 
       if (this.input.wasKeyPressed("KeyP")) {
@@ -2850,28 +2948,38 @@
         return;
       }
       const shellStyle = window.getComputedStyle(shell);
+      const stageStyle = window.getComputedStyle(stage);
       const horizontalPadding = parseFloat(shellStyle.paddingLeft) + parseFloat(shellStyle.paddingRight);
       const verticalPadding = parseFloat(shellStyle.paddingTop) + parseFloat(shellStyle.paddingBottom);
-      const availWidth = Math.max(1, shell.clientWidth - horizontalPadding);
-      const availHeight = Math.max(1, shell.clientHeight - verticalPadding);
+      const stageBorderWidth = parseFloat(stageStyle.borderLeftWidth) +
+        parseFloat(stageStyle.borderRightWidth);
+      const stageBorderHeight = parseFloat(stageStyle.borderTopWidth) +
+        parseFloat(stageStyle.borderBottomWidth);
+      const availWidth = Math.max(1, shell.clientWidth - horizontalPadding - stageBorderWidth);
+      const availHeight = Math.max(1, shell.clientHeight - verticalPadding - stageBorderHeight);
       const targetRatio = GAME_CONFIG.BASE_WIDTH / GAME_CONFIG.BASE_HEIGHT;
 
-      let cssWidth = availWidth;
-      let cssHeight = cssWidth / targetRatio;
+      let canvasCssWidth = availWidth;
+      let canvasCssHeight = canvasCssWidth / targetRatio;
 
-      if (cssHeight > availHeight) {
-        cssHeight = availHeight;
-        cssWidth = cssHeight * targetRatio;
+      if (canvasCssHeight > availHeight) {
+        canvasCssHeight = availHeight;
+        canvasCssWidth = canvasCssHeight * targetRatio;
       }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      stage.style.width = `${Math.floor(cssWidth)}px`;
-      stage.style.height = `${Math.floor(cssHeight)}px`;
-      this.canvas.width = Math.floor(GAME_CONFIG.BASE_WIDTH * dpr);
-      this.canvas.height = Math.floor(GAME_CONFIG.BASE_HEIGHT * dpr);
+      stage.style.width = `${canvasCssWidth + stageBorderWidth}px`;
+      stage.style.height = `${canvasCssHeight + stageBorderHeight}px`;
+      const backingWidth = Math.floor(GAME_CONFIG.BASE_WIDTH * dpr);
+      const backingHeight = Math.floor(GAME_CONFIG.BASE_HEIGHT * dpr);
+      if (this.canvas.width !== backingWidth || this.canvas.height !== backingHeight) {
+        this.canvas.width = backingWidth;
+        this.canvas.height = backingHeight;
+      }
       this.canvas.style.width = "100%";
       this.canvas.style.height = "100%";
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.input.syncPointerAfterResize();
     }
 
     start() {
