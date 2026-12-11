@@ -69,9 +69,38 @@
     }),
     2: Object.freeze({
       name: "Knot Challenge",
+      fullName: "Knot Challenge – Advanced Terrace",
       subtitle: "Advanced Terrace",
+      environment: "knot-terrace",
       objective: "Connect all three Knot Blossom nodes using angled bumper rebounds.",
       guidance: "Plan each route carefully and conserve the thread in each bobbin as you link the marked nodes.",
+      terraces: [
+        {
+          points: [[38, 440], [226, 398], [414, 438], [414, 478], [226, 520], [38, 480]],
+          sideColor: "#67513f",
+          topColor: "#ae8b63"
+        },
+        {
+          points: [[362, 418], [568, 375], [777, 418], [777, 460], [568, 506], [362, 464]],
+          sideColor: "#5c4a3e",
+          topColor: "#9b7958"
+        },
+        {
+          points: [[748, 438], [990, 394], [1234, 437], [1234, 480], [990, 526], [748, 483]],
+          sideColor: "#5c4939",
+          topColor: "#a17c55"
+        },
+        {
+          points: [[54, 525], [315, 476], [566, 514], [823, 474], [1226, 526], [1226, 594], [936, 650], [656, 621], [354, 654], [54, 608]],
+          sideColor: "#493d38",
+          topColor: "#80684d"
+        }
+      ],
+      knotReserves: [
+        { x: 455, y: 354, radius: 32 },
+        { x: 650, y: 347, radius: 29 },
+        { x: 850, y: 354, radius: 32 }
+      ],
       bobbins: [
         { id: "knot-west", label: "Bobbin 01", x: 328, y: 564, capacity: 96, color: "#b86f54" },
         { id: "knot-midwest", label: "Bobbin 02", x: 520, y: 572, capacity: 82, color: "#54877d" },
@@ -1814,7 +1843,12 @@
 
     render() {
       const ctx = this.ctx;
-      this._renderGarden(ctx);
+      const activeLevel = this.currentLevel && LEVEL_CONFIGS[this.currentLevel];
+      if (activeLevel && activeLevel.environment === "knot-terrace") {
+        this._renderAdvancedTerrace(ctx, activeLevel);
+      } else {
+        this._renderGarden(ctx);
+      }
 
       const context = {
         state: this.state,
@@ -1917,6 +1951,196 @@
       vignette.addColorStop(1, "rgba(36, 45, 37, 0.22)");
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
+    }
+
+    _renderAdvancedTerrace(ctx, level) {
+      const width = GAME_CONFIG.BASE_WIDTH;
+      const height = GAME_CONFIG.BASE_HEIGHT;
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#203a48");
+      sky.addColorStop(0.48, "#536b67");
+      sky.addColorStop(1, "#c09169");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      const moonGlow = ctx.createRadialGradient(1010, 142, 10, 1010, 142, 470);
+      moonGlow.addColorStop(0, "rgba(255, 218, 160, 0.62)");
+      moonGlow.addColorStop(0.38, "rgba(224, 172, 119, 0.2)");
+      moonGlow.addColorStop(1, "rgba(224, 172, 119, 0)");
+      ctx.fillStyle = moonGlow;
+      ctx.fillRect(480, 0, 800, 490);
+
+      ctx.fillStyle = "rgba(255, 229, 183, 0.68)";
+      ctx.beginPath();
+      ctx.arc(1032, 132, 38, 0, Math.PI * 2);
+      ctx.fill();
+
+      this._drawRidge(ctx, [
+        [0, 328], [118, 258], [256, 305], [388, 224], [533, 292],
+        [681, 222], [826, 287], [965, 216], [1118, 278], [1280, 220]
+      ], "#557471", 0.72);
+      this._drawRidge(ctx, [
+        [0, 374], [150, 308], [305, 351], [464, 273], [625, 345],
+        [790, 288], [956, 351], [1127, 292], [1280, 342]
+      ], "#3e5b5c", 0.56);
+
+      const lowMist = ctx.createLinearGradient(0, 330, 0, 490);
+      lowMist.addColorStop(0, "rgba(216, 205, 168, 0)");
+      lowMist.addColorStop(1, "rgba(216, 205, 168, 0.28)");
+      ctx.fillStyle = lowMist;
+      ctx.fillRect(0, 320, width, 180);
+
+      this._drawBambooSilhouette(ctx, 22, 425, 0.9, "#344f4b", 0.55);
+      this._drawBambooSilhouette(ctx, 1240, 420, 0.95, "#344f4b", 0.52);
+      this._drawCloud(ctx, 390, 164, 0.7);
+      this._drawCloud(ctx, 752, 112, 0.52);
+
+      level.terraces.forEach((terrace) => {
+        this._drawPlatform(ctx, terrace.points, terrace.sideColor, terrace.topColor);
+      });
+
+      [
+        [404, 458, 24, 10, -0.12], [448, 448, 22, 9, 0.08],
+        [490, 439, 20, 8, -0.08], [770, 451, 24, 10, 0.12],
+        [812, 442, 20, 8, -0.1]
+      ].forEach((stone) => this._drawSteppingStone(ctx, ...stone));
+
+      this._drawTwistedBonsai(ctx, 208, 438, 0.72, false);
+      this._drawTwistedBonsai(ctx, 1082, 432, 0.68, true);
+      this._drawStone(ctx, 91, 497, 29, 15);
+      this._drawStone(ctx, 1182, 496, 28, 14);
+      this._drawLantern(ctx, 420, 496, 0.78);
+      this._drawLantern(ctx, 1114, 493, 0.7);
+      this._drawGrassTuft(ctx, 172, 524, 0.88);
+      this._drawGrassTuft(ctx, 388, 532, 0.78);
+      this._drawGrassTuft(ctx, 895, 529, 0.88);
+      this._drawGrassTuft(ctx, 1143, 532, 0.82);
+
+      level.knotReserves.forEach((reserve) => {
+        this._drawKnotReserve(ctx, reserve.x, reserve.y, reserve.radius);
+      });
+
+      [
+        [154, 578, 49, 9], [440, 611, 42, 8], [650, 587, 48, 9],
+        [883, 610, 42, 8], [1092, 580, 51, 10]
+      ].forEach((patch) => {
+        ctx.fillStyle = "rgba(62, 92, 63, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(patch[0], patch[1], patch[2], patch[3], 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(190, 163, 103, 0.38)";
+        ctx.beginPath();
+        ctx.ellipse(patch[0] - patch[2] * 0.18, patch[1] - 2, patch[2] * 0.35, patch[3] * 0.42, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const vignette = ctx.createRadialGradient(640, 355, 245, 640, 355, 800);
+      vignette.addColorStop(0, "rgba(30, 42, 39, 0)");
+      vignette.addColorStop(1, "rgba(18, 30, 34, 0.4)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    _drawTwistedBonsai(ctx, x, baseY, scale, flip) {
+      ctx.save();
+      ctx.translate(x, baseY);
+      ctx.scale((flip ? -1 : 1) * scale, scale);
+
+      ctx.fillStyle = "rgba(25, 30, 26, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 88, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#493729";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 24;
+      ctx.beginPath();
+      ctx.moveTo(-2, 0);
+      ctx.bezierCurveTo(-36, -44, 28, -78, -8, -119);
+      ctx.bezierCurveTo(-42, -160, 30, -177, 2, -220);
+      ctx.bezierCurveTo(-20, -251, 16, -273, 43, -292);
+      ctx.stroke();
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(-8, -116);
+      ctx.bezierCurveTo(-54, -132, -78, -169, -111, -181);
+      ctx.moveTo(6, -177);
+      ctx.bezierCurveTo(53, -183, 81, -217, 105, -246);
+      ctx.moveTo(0, -229);
+      ctx.bezierCurveTo(-45, -250, -71, -275, -84, -300);
+      ctx.moveTo(31, -270);
+      ctx.bezierCurveTo(65, -276, 95, -293, 119, -319);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(209, 166, 103, 0.7)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-2, -10);
+      ctx.bezierCurveTo(31, -49, -30, -79, 10, -119);
+      ctx.bezierCurveTo(39, -154, -31, -180, 11, -218);
+      ctx.bezierCurveTo(39, -247, 8, -268, 43, -292);
+      ctx.stroke();
+
+      const clusters = [
+        [-111, -187, 48, 27, "#496b4d"], [-77, -214, 48, 29, "#60794c"],
+        [-38, -192, 49, 28, "#788553"], [-13, -238, 46, 28, "#4e704b"],
+        [25, -255, 51, 30, "#71804d"], [67, -224, 48, 29, "#52734c"],
+        [102, -258, 46, 28, "#657a4e"], [125, -222, 40, 25, "#7b8050"],
+        [-81, -157, 41, 25, "#6a7c4c"], [-25, -166, 44, 26, "#4b6b49"],
+        [44, -178, 45, 28, "#71834f"], [93, -190, 39, 24, "#526f4a"]
+      ];
+      clusters.forEach((cluster, index) => {
+        const [leafX, leafY, radiusX, radiusY, color] = cluster;
+        ctx.fillStyle = "rgba(25, 38, 29, 0.22)";
+        ctx.beginPath();
+        ctx.ellipse(leafX + 2, leafY + 6, radiusX, radiusY * 0.8, -0.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(leafX, leafY, radiusX, radiusY, (index % 3 - 1) * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(215, 187, 119, 0.38)";
+        ctx.beginPath();
+        ctx.ellipse(leafX - radiusX * 0.18, leafY - radiusY * 0.3, radiusX * 0.45, radiusY * 0.26, -0.15, Math.PI, Math.PI * 1.94);
+        ctx.fill();
+        ctx.fillStyle = "rgba(224, 196, 128, 0.75)";
+        ctx.beginPath();
+        ctx.arc(leafX + radiusX * 0.2, leafY - radiusY * 0.1, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    _drawKnotReserve(ctx, x, y, radius) {
+      ctx.save();
+      ctx.fillStyle = "rgba(44, 63, 48, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + 5, radius * 1.3, radius * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(211, 183, 126, 0.42)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.ellipse(x, y, radius, radius * 0.62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "rgba(146, 132, 91, 0.56)";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - radius * 0.35, y + radius * 0.12);
+      ctx.bezierCurveTo(x - radius * 0.42, y - radius * 0.28, x + radius * 0.4, y - radius * 0.25, x + radius * 0.2, y + radius * 0.12);
+      ctx.bezierCurveTo(x + radius * 0.08, y + radius * 0.33, x - radius * 0.2, y + radius * 0.24, x - radius * 0.04, y - radius * 0.08);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(227, 208, 161, 0.62)";
+      ctx.font = "700 7px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText("KNOT RESERVE", x, y + radius * 0.67);
+      ctx.restore();
     }
 
     _drawRidge(ctx, points, color, opacity) {
