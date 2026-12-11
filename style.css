@@ -1334,7 +1334,167 @@ body {
   }
 }
 
+@media (min-width: 681px) and (max-width: 900px) and (orientation: portrait) {
+  .play-hud {
+    max-height: 60%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 @media (max-height: 560px) and (orientation: landscape) {
+  .play-hud {
+    top: 4px;
+    max-height: 58%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .play-hud-card {
+    grid-template-areas:
+      "heading heading"
+      "objective objective"
+      "progress progress"
+      "supplies supplies"
+      "hazards hazards"
+      "guidance guidance"
+      "feedback feedback";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1px 4px;
+    padding: 4px;
+  }
+
+  .play-hud-heading h2 {
+    font-size: 12px;
+  }
+
+  .pattern-progress {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    font-size: 7px;
+  }
+
+  .pattern-progress-meter {
+    height: 3px;
+  }
+
+  .play-hud-eyebrow {
+    font-size: 7px;
+  }
+
+  .hud-pause-button,
+  .bobbin-activate-button,
+  .hud-sound-button {
+    min-height: 19px;
+    padding-right: 5px;
+    padding-left: 5px;
+    font-size: 7px;
+  }
+
+  .hud-heading-actions {
+    gap: 4px;
+  }
+
+  .hud-score {
+    padding: 4px;
+    font-size: 6px;
+  }
+
+  .hud-score strong {
+    font-size: 8px;
+  }
+
+  .bobbin-supplies {
+    gap: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .bobbin-supplies > .play-hud-eyebrow {
+    display: none;
+  }
+
+  .bobbin-resource-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .bobbin-supply {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    padding: 3px;
+  }
+
+  .bobbin-supply-label,
+  .bobbin-supply-value {
+    font-size: 7px;
+  }
+
+  .bobbin-supply-value {
+    text-align: left;
+  }
+
+  .bobbin-supply-meter {
+    height: 2px;
+  }
+
+  .bobbin-resource-card {
+    display: none;
+  }
+
+  .game-feedback {
+    min-height: 0;
+    padding: 2px 4px;
+    font-size: 8px;
+    line-height: 1.2;
+  }
+
+  .hazard-status {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+  }
+
+  .hazard-status > .play-hud-eyebrow {
+    display: none;
+  }
+
+  .hazard-status-list {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+
+  .hazard-status-item {
+    overflow: hidden;
+    padding: 2px 3px;
+    font-size: 6px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .level-objective {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 8px;
+    line-height: 1.2;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .bobbin-rule {
+    display: none;
+  }
+
+  .thread-control-note {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 7px;
+    line-height: 1.2;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   .menu-screen {
     padding-top: 10px;
     padding-bottom: 10px;

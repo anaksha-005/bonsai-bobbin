@@ -189,6 +189,10 @@
     return String(Math.floor(value + 0.0001));
   }
 
+  function formatRemainingThread(value) {
+    return String(value <= GEOMETRY_EPSILON ? 0 : Math.ceil(value - GEOMETRY_EPSILON));
+  }
+
   function findCircleEntry(start, movement, center, radius) {
     const movementLengthSquared = dotProduct(movement, movement);
     if (movementLengthSquared <= GEOMETRY_EPSILON * GEOMETRY_EPSILON) {
@@ -553,7 +557,7 @@
 
     toggleSelectedActivation() {
       const bobbin = this.getSelectedBobbin();
-      if (!bobbin || (!bobbin.isActive && bobbin.remainingThread <= 0)) {
+      if (!bobbin || (!bobbin.isActive && bobbin.remainingThread <= GEOMETRY_EPSILON)) {
         return null;
       }
       bobbin.isActive = !bobbin.isActive;
@@ -712,7 +716,7 @@
       ctx.textAlign = "right";
       ctx.fillStyle = "#f4ecd3";
       ctx.fillText(
-        `${formatThreadUnits(bobbin.remainingThread)}/${bobbin.threadCapacity}`,
+        `${formatRemainingThread(bobbin.remainingThread)}/${bobbin.threadCapacity}`,
         39,
         resourceY + 6.5
       );
@@ -1695,8 +1699,18 @@
           continue;
         }
         const contactRadius = hazard.radius + THREAD_COLLISION_RADIUS;
+        const startDistance = Math.hypot(
+          start.x - hazard.position.x,
+          start.y - hazard.position.y
+        );
+        const endDistance = Math.hypot(
+          end.x - hazard.position.x,
+          end.y - hazard.position.y
+        );
         const closestDistance = distanceToSegment(hazard.position, start, end);
         if (
+          endDistance > startDistance + COLLISION_EPSILON &&
+          startDistance <= contactRadius + 22 &&
           closestDistance >= contactRadius - COLLISION_EPSILON &&
           closestDistance <= contactRadius + 22
         ) {
@@ -2624,7 +2638,7 @@
       const rebounds = String(outcome.rebounds);
       const threadUsed = formatThreadUnits(outcome.threadUsed);
       const threadLeft =
-        `${formatThreadUnits(outcome.threadRemaining)} / ${formatThreadUnits(outcome.threadCapacity)}`;
+        `${formatRemainingThread(outcome.threadRemaining)} / ${formatThreadUnits(outcome.threadCapacity)}`;
 
       this.menu.levelCompleteDescription.textContent =
         `Congratulations! You completed ${outcome.patternName}. Every seam node was reached after an angled-bumper rebound.`;
@@ -2671,13 +2685,13 @@
         selected.remainingThread <= selected.threadCapacity * LOW_THREAD_RATIO;
       const status = thread && thread.isConnected
         ? "ROUTED"
-        : (selected.remainingThread <= 0
+        : (selected.remainingThread <= GEOMETRY_EPSILON
         ? (selected.isActive ? "EMPTY" : "DEPLETED")
         : (isLowThread ? "LOW THREAD" : (selected.isActive ? "ACTIVE" : "READY")));
       this.menu.bobbinName.textContent = `${selected.label} · ${status}`;
       this.menu.bobbinDetail.textContent =
         `Thread laid: ${formatThreadUnits(selected.threadLength)} · rebounds: ${thread ? thread.reboundCount : 0} · ` +
-        `spool: ${formatThreadUnits(selected.remainingThread)} / ${selected.threadCapacity}`;
+        `spool: ${formatRemainingThread(selected.remainingThread)} / ${selected.threadCapacity}`;
       this.menu.bobbinMeter.hidden = false;
       this.menu.bobbinMeter.dataset.level = isLowThread
         ? "low"
@@ -2689,12 +2703,12 @@
         : 0;
       this.menu.bobbinMeterFill.style.width = `${remainingPercent}%`;
       activateButton.disabled = Boolean(thread && thread.isConnected) ||
-        (selected.remainingThread <= 0 && !selected.isActive);
+        (selected.remainingThread <= GEOMETRY_EPSILON && !selected.isActive);
       activateButton.textContent = thread && thread.isConnected
         ? "TARGET REACHED"
         : (selected.isActive
           ? "DEACTIVATE BOBBIN"
-          : (selected.remainingThread <= 0 ? "SPOOL EMPTY" : "ACTIVATE BOBBIN"));
+          : (selected.remainingThread <= GEOMETRY_EPSILON ? "SPOOL EMPTY" : "ACTIVATE BOBBIN"));
       activateButton.setAttribute("aria-pressed", String(selected.isActive));
     }
 
@@ -2752,7 +2766,7 @@
         const threadLength = formatThreadUnits(bobbin.threadLength);
         const rebounds = thread ? thread.reboundCount : 0;
         const supplyDescription =
-          `${formatThreadUnits(bobbin.remainingThread)} of ${bobbin.threadCapacity} thread remaining, ${status.toLowerCase()}. ` +
+          `${formatRemainingThread(bobbin.remainingThread)} of ${bobbin.threadCapacity} thread remaining, ${status.toLowerCase()}. ` +
           `Thread laid: ${threadLength}; rebounds: ${rebounds}.`;
         button.setAttribute(
           "aria-label",
@@ -2761,7 +2775,7 @@
         button.title = `${bobbin.label}. ${supplyDescription}`;
         button.querySelector(".bobbin-supply-label").textContent = bobbin.label;
         button.querySelector(".bobbin-supply-value").textContent =
-          `${formatThreadUnits(bobbin.remainingThread)}/${bobbin.threadCapacity} · ${compactStatus}`;
+          `${formatRemainingThread(bobbin.remainingThread)}/${bobbin.threadCapacity} · ${compactStatus}`;
         button.querySelector(".bobbin-supply-meter span").style.width =
           `${bobbin.threadCapacity > 0
             ? Math.max(0, Math.min(100, (bobbin.remainingThread / bobbin.threadCapacity) * 100))
